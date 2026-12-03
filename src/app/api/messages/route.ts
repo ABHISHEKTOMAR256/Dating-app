@@ -1,0 +1,308 @@
+import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { CURATED_MEMES } from "@/lib/memes-catalog";
+import {
+  ApiAuthError,
+  enforceRateLimit,
+  handleApiError,
+  verifyStudentRequest,
+} from "@/lib/server/auth";
+import { isBlockedBetween } from "@/lib/server/match-helpers";
+import type { MessageReplyPreview, SharedPlacePayload } from "@/lib/types";
+
+export async function POST(req: Request) {
+  try {
+    const auth = await verifyStudentRequest(req);
+    await enforceRateLimit(auth.uid, "send_message", 60, 60);
+
+    const body = (await req.json()) as {
+      conversationId?: string;
+      type?: "text" | "campus_place" | "image" | "voice" | "meme";
+      text?: string;
+      mediaPath?: string;
+      memeId?: string;
+      replyTo?: MessageReplyPreview;
+      placePayload?: SharedPlacePayload;
+    };
+
+    const conversationId = (body.conversationId || "").trim();
+    const msgType =
+      body.type &&
+      ["text", "campus_place", "image", "voice", "meme"].includes(body.type)
+        ? body.type
+        : "text";
+    const text = (body.text || "").trim().slice(0, 1500);
+
+    if (!conversationId) {
+      throw new ApiAuthError("Conversation ID is required.", 400, "VALIDATION_ERROR");
+    }
+
+    if (msgType === "text" && !text) {
+      throw new ApiAuthError("Message cannot be empty.", 400, "VALIDATION_ERROR");
+    }
+
+    if (
+      (msgType === "image" || msgType === "voice") &&
+      (!body.mediaPath || !body.mediaPath.startsWith(`chat/${conversationId}/`))
+    ) {
+      throw new ApiAuthError("Invalid chat media path.", 400, "VALIDATION_ERROR");
+    }
+
+    if (msgType === "meme") {
+      const exists = CURATED_MEMES.some((m) => m.id === body.memeId);
+      if (!exists) {
+        throw new ApiAuthError("Invalid meme reference.", 400, "VALIDATION_ERROR");
+      }
+    }
+
+    if (
+      msgType === "campus_place" &&
+      (!body.placePayload?.placeId ||
+        !body.placePayload?.name ||
+        typeof body.placePayload.lat !== "number" ||
+        typeof body.placePayload.lng !== "number")
+    ) {
+      throw new ApiAuthError(
+        "Invalid campus meeting spot payload.",
+        400,
+        "VALIDATION_ERROR"
+      );
+    }
+
+    const db = getAdminDb();
+    const convRef = db.collection("conversations").doc(conversationId);
+    const convSnap = await convRef.get();
+
+    if (!convSnap.exists) {
+      throw new ApiAuthError("Conversation not found.", 404, "NOT_FOUND");
+    }
+
+    const convData = convSnap.data()!;
+    const participants = (convData.participants || []) as [string, string];
+
+    if (!participants.includes(auth.uid) || convData.active !== true) {
+      throw new ApiAuthError(
+        "Only active conversation participants can send messages.",
+        403,
+        "FORBIDDEN"
+      );
+    }
+
+    const recipientUid = participants.find((u) => u !== auth.uid) || "";
+    if (!recipientUid || (await isBlockedBetween(auth.uid, recipientUid))) {
+      throw new ApiAuthError("Messaging unavailable.", 403, "BLOCKED");
+    }
+
+    const memeObj =
+      msgType === "meme"
+        ? CURATED_MEMES.find((m) => m.id === body.memeId)
+        : null;
+
+    const previewText =
+      msgType === "campus_place"
+        ? `📍 Suggested spot: ${body.placePayload!.name}`
+        : msgType === "image"
+        ? text || "📷 Sent a photo"
+        : msgType === "voice"
+        ? "🎤 Voice message"
+        : msgType === "meme"
+        ? `😂 Shared meme: ${memeObj?.title || "Campus Meme"}`
+        : text;
+
+    const msgRef = db.collection("messages").doc();
+
+    await db.runTransaction(async (tx) => {
+      const freshConv = await tx.get(convRef);
+      if (!freshConv.exists || freshConv.data()?.active !== true) {
+        throw new ApiAuthError("Conversation is no longer active.", 403, "INACTIVE");
+      }
+
+      const currentUnread = Number(
+        freshConv.data()?.unreadCounts?.[recipientUid] || 0
+      );
+
+      tx.set(msgRef, {
+        id: msgRef.id,
+        conversationId,
+        participants,
+        senderId: auth.uid,
+        type: msgType,
+        text: previewText,
+        ...(body.mediaPath ? { mediaPath: body.mediaPath } : {}),
+        ...(body.memeId ? { memeId: body.memeId } : {}),
+        ...(msgType === "campus_place" ? { placePayload: body.placePayload } : {}),
+        ...(body.replyTo?.messageId
+          ? {
+              replyTo: {
+                messageId: body.replyTo.messageId,
+                senderId: body.replyTo.senderId,
+                text: String(body.replyTo.text || "").slice(0, 120),
+              },
+            }
+          : {}),
+        reactions: {},
+        deleted: false,
+        readBy: [auth.uid],
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      tx.update(convRef, {
+        lastMessageText: previewText.slice(0, 120),
+        lastMessageSenderId: auth.uid,
+        lastMessageAt: FieldValue.serverTimestamp(),
+        [`unreadCounts.${recipientUid}`]: currentUnread + 1,
+        [`unreadCounts.${auth.uid}`]: 0,
+        [`typing.${auth.uid}`]: false,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+
+    return NextResponse.json({ ok: true, messageId: msgRef.id });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const auth = await verifyStudentRequest(req);
+    const body = (await req.json()) as {
+      conversationId?: string;
+      markRead?: boolean;
+      typing?: boolean;
+      messageId?: string;
+      reactionEmoji?: string | null;
+      deleteMessage?: boolean;
+      revealIdentity?: boolean;
+      moveToPrimary?: boolean;
+    };
+
+    const conversationId = (body.conversationId || "").trim();
+    if (!conversationId) {
+      throw new ApiAuthError("Conversation ID is required.", 400, "VALIDATION_ERROR");
+    }
+
+    const db = getAdminDb();
+    const convRef = db.collection("conversations").doc(conversationId);
+    const convSnap = await convRef.get();
+
+    if (!convSnap.exists) {
+      throw new ApiAuthError("Conversation not found.", 404, "NOT_FOUND");
+    }
+
+    const convData = convSnap.data()!;
+    const participants = (convData.participants || []) as string[];
+    if (!participants.includes(auth.uid)) {
+      throw new ApiAuthError("Access denied.", 403, "FORBIDDEN");
+    }
+
+    // Message-level actions: reaction or soft-delete own message
+    if (body.messageId) {
+      const msgRef = db.collection("messages").doc(body.messageId);
+      const msgSnap = await msgRef.get();
+      if (!msgSnap.exists || msgSnap.data()?.conversationId !== conversationId) {
+        throw new ApiAuthError("Message not found.", 404, "NOT_FOUND");
+      }
+
+      if (body.deleteMessage) {
+        if (msgSnap.data()?.senderId !== auth.uid) {
+          throw new ApiAuthError(
+            "You can only delete your own messages.",
+            403,
+            "FORBIDDEN"
+          );
+        }
+        await msgRef.update({
+          deleted: true,
+          text: "Message deleted",
+          mediaPath: FieldValue.delete(),
+        });
+        return NextResponse.json({ ok: true });
+      }
+
+      if (body.reactionEmoji !== undefined) {
+        if (body.reactionEmoji === null || body.reactionEmoji === "") {
+          await msgRef.update({
+            [`reactions.${auth.uid}`]: FieldValue.delete(),
+          });
+        } else {
+          await msgRef.update({
+            [`reactions.${auth.uid}`]: String(body.reactionEmoji).slice(0, 8),
+          });
+        }
+        return NextResponse.json({ ok: true });
+      }
+    }
+
+    // General Incognito alias reveal (requires mutual consent)
+    if (body.revealIdentity) {
+      const revealed = Array.from(
+        new Set([...(convData.identityRevealedBy || []), auth.uid])
+      );
+      const bothRevealed = participants.every((p) => revealed.includes(p));
+      await convRef.update({
+        identityRevealedBy: revealed,
+        ...(bothRevealed ? { channel: "primary" } : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json({
+        ok: true,
+        identityRevealedBy: revealed,
+        bothRevealed,
+      });
+    }
+
+    if (body.moveToPrimary) {
+      await convRef.update({
+        channel: "primary",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    const updates: Record<string, unknown> = {};
+    if (typeof body.typing === "boolean") {
+      updates[`typing.${auth.uid}`] = body.typing;
+    }
+
+    if (body.markRead) {
+      const prefsSnap = await db.collection("preferences").doc(auth.uid).get();
+      const allowReadReceipts = prefsSnap.data()?.showReadReceipts !== false;
+
+      updates[`unreadCounts.${auth.uid}`] = 0;
+      updates[`lastReadAt.${auth.uid}`] = FieldValue.serverTimestamp();
+
+      if (allowReadReceipts) {
+        const unreadMsgs = await db
+          .collection("messages")
+          .where("conversationId", "==", conversationId)
+          .limit(50)
+          .get();
+
+        const batch = db.batch();
+        let hasMsgUpdates = false;
+        unreadMsgs.forEach((doc) => {
+          const readBy = (doc.data()?.readBy || []) as string[];
+          if (!readBy.includes(auth.uid)) {
+            batch.update(doc.ref, {
+              readBy: FieldValue.arrayUnion(auth.uid),
+            });
+            hasMsgUpdates = true;
+          }
+        });
+        if (hasMsgUpdates) {
+          await batch.commit();
+        }
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await convRef.update(updates);
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

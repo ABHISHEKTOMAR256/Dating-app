@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #faf6f2;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #fdfbf9;
+  --bg-lavender: #ece4fa;
+  --bg-soft-pink: #f8dce6;
+  --text-primary: #1f161d;
+  --text-secondary: #62525d;
+  --text-muted: #8d7c87;
+  --accent-burgundy: #6e1e3c;
+  --accent-burgundy-hover: #57152e;
+  --accent-rose: #d96b94;
+  --accent-lavender: #8a6fd1;
+  --border-subtle: #eadfe5;
+  --shadow-card: 0 12px 36px -10px rgba(110, 30, 60, 0.12);
+}
+
+.dark {
+  --bg-canvas: #121016;
+  --bg-surface: #1b1722;
+  --bg-surface-elevated: #231e2c;
+  --bg-lavender: #2b223d;
+  --bg-soft-pink: #36202d;
+  --text-primary: #f7f2ec;
+  --text-secondary: #cfc2d3;
+  --text-muted: #988aa1;
+  --accent-burgundy: #c94674;
+  --accent-burgundy-hover: #dd5a88;
+  --accent-rose: #f095b8;
+  --accent-lavender: #b9a4f4;
+  --border-subtle: #2f283a;
+  --shadow-card: 0 16px 40px -12px rgba(0, 0, 0, 0.55);
+}
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-cormorant), Georgia, serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  transition: background-color 220ms ease, color 220ms ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-cormorant), Georgia, serif;
+}
+
+.card-surface {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  transition: background-color 220ms ease, border-color 220ms ease;
+}
+
+.romantic-gradient {
+  background: linear-gradient(135deg, #6e1e3c 0%, #9b355c 52%, #7d5bbf 100%);
+}
+
+.soft-wash {
+  background: linear-gradient(
+    145deg,
+    var(--bg-soft-pink) 0%,
+    var(--bg-lavender) 55%,
+    var(--bg-canvas) 100%
+  );
+}

@@ -1,0 +1,138 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedEmail() && request.auth.uid == uid;
+    }
+
+    function callerNotSuspended() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.suspended != true;
+    }
+
+    // Private account metadata (DOB, email, role, suspension state).
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Discoverable profile data (read only by owner; discovery served via rate-limited API).
+    match /profiles/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Private dating, identity visibility, incognito & theme preferences.
+    match /preferences/{uid} {
+      allow read: if isOwner(uid);
+      allow update: if isOwner(uid) && callerNotSuspended()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['theme', 'mapTheme', 'updatedAt'])
+        && request.resource.data.theme in ['light', 'dark', 'system']
+        && request.resource.data.mapTheme in ['light', 'dark']
+        && request.resource.data.updatedAt is timestamp;
+      allow create, delete: if false;
+    }
+
+    // Curated prompt catalog & meme catalog: readable by verified students; admin-written via API.
+    match /prompts/{promptId} {
+      allow read: if isVerifiedEmail() && callerNotSuspended();
+      allow write: if false;
+    }
+
+    match /profilePrompts/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /memes/{memeId} {
+      allow read: if isVerifiedEmail() && callerNotSuspended();
+      allow write: if false;
+    }
+
+    match /memeReactions/{reactionId} {
+      allow read: if isVerifiedEmail() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Likes, passes, blocks, reports, message requests, subscriptions, payments, boosts, verification, security.
+    match /likes/{likeId} { allow read, write: if false; }
+    match /passes/{passId} { allow read, write: if false; }
+    match /blocks/{blockId} { allow read, write: if false; }
+    match /blockedUsers/{blockId} { allow read, write: if false; }
+    match /reports/{reportId} { allow read, write: if false; }
+    match /messageRequests/{reqId} { allow read, write: if false; }
+    match /payments/{paymentId} { allow read, write: if false; }
+    match /trialClaims/{claimId} { allow read, write: if false; }
+    match /securityEvents/{eventId} { allow read, write: if false; }
+    match /deletionRequests/{reqId} { allow read, write: if false; }
+    match /systemConfig/{docId} { allow read, write: if false; }
+    match /rate_limits/{bucketId} { allow read, write: if false; }
+    match /media_objects/{mediaId} { allow read, write: if false; }
+
+    match /subscriptions/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /profileBoosts/{boostId} {
+      allow read: if isVerifiedEmail() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /verificationStatus/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isVerifiedEmail() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Mutual matches: readable only by matched participants.
+    match /matches/{matchId} {
+      allow read: if isVerifiedEmail() && callerNotSuspended()
+        && request.auth.uid in resource.data.users;
+      allow write: if false;
+    }
+
+    // Conversations & messages (Primary + General Incognito alias):
+    // Real-time reads for active participants; all writes flow via server-validated APIs.
+    match /conversations/{conversationId} {
+      allow read: if isVerifiedEmail() && callerNotSuspended()
+        && request.auth.uid in resource.data.participants;
+      allow write: if false;
+    }
+
+    match /messages/{messageId} {
+      allow read: if isVerifiedEmail() && callerNotSuspended()
+        && request.auth.uid in resource.data.participants;
+      allow write: if false;
+    }
+
+    // Curated public campus locations (campus_places + campusLocations).
+    match /campus_places/{placeId} {
+      allow read: if isVerifiedEmail() && callerNotSuspended();
+      allow write: if false;
+    }
+
+    match /campusLocations/{placeId} {
+      allow read: if isVerifiedEmail() && callerNotSuspended();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

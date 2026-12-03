@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Profile photos: owner read/write; cross-student reads via /api/media.
+    match /users/{userId}/photos/{fileName} {
+      allow read: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp|avif)');
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Voice prompts & chat voice notes.
+    match /users/{userId}/voice/{fileName} {
+      allow read: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('audio/(webm|mp4|mpeg|ogg|wav)');
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Temporary video selfie verification clips: owner write-only, never publicly readable.
+    match /users/{userId}/verification/{fileName} {
+      allow read: if false;
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType.matches('(video/(webm|mp4)|image/(jpeg|png|webp))');
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Chat media attachments: server-gated via /api/media.
+    match /chat/{conversationId}/{fileName} {
+      allow read, write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
