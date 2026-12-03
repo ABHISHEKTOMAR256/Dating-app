@@ -4,12 +4,13 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { CURATED_MEMES } from "@/lib/memes-catalog";
 import {
   ApiAuthError,
-  enforceRateLimit,
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
 import { isBlockedBetween, toMillis } from "@/lib/server/match-helpers";
 import type { MessageReplyPreview, SharedPlacePayload } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
 
 async function markUnreadMessagesInConversation(
   db: FirebaseFirestore.Firestore,
@@ -83,7 +84,10 @@ export async function GET(req: Request) {
       return NextResponse.json({ conversations });
     }
 
-    const convSnap = await db.collection("conversations").doc(conversationId).get();
+    const [convSnap, msgSnap] = await Promise.all([
+      db.collection("conversations").doc(conversationId).get(),
+      db.collection("messages").where("conversationId", "==", conversationId).get(),
+    ]);
     if (!convSnap.exists) {
       throw new ApiAuthError("Conversation not found.", 404, "NOT_FOUND");
     }
@@ -91,11 +95,6 @@ export async function GET(req: Request) {
     if (!participants.includes(auth.uid)) {
       throw new ApiAuthError("Access denied.", 403, "FORBIDDEN");
     }
-
-    const msgSnap = await db
-      .collection("messages")
-      .where("conversationId", "==", conversationId)
-      .get();
 
     const messages = msgSnap.docs
       .sort(
@@ -121,7 +120,10 @@ export async function GET(req: Request) {
         };
       });
 
-    return NextResponse.json({ messages });
+    return NextResponse.json(
+      { messages },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }
@@ -130,7 +132,6 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const auth = await verifyStudentRequest(req);
-    await enforceRateLimit(auth.uid, "send_message", 60, 60);
 
     const body = (await req.json()) as {
       conversationId?: string;
@@ -227,18 +228,49 @@ export async function POST(req: Request) {
         : text;
 
     const msgRef = db.collection("messages").doc();
+    const nowIso = new Date().toISOString();
+    const replyPayload = body.replyTo?.messageId
+      ? {
+          messageId: body.replyTo.messageId,
+          senderId: body.replyTo.senderId,
+          text: String(body.replyTo.text || "").slice(0, 120),
+        }
+      : undefined;
 
-    await db.runTransaction(async (tx) => {
-      const freshConv = await tx.get(convRef);
-      if (!freshConv.exists || freshConv.data()?.active !== true) {
-        throw new ApiAuthError("Conversation is no longer active.", 403, "INACTIVE");
-      }
+    const batch = db.batch();
+    batch.set(msgRef, {
+      id: msgRef.id,
+      conversationId,
+      participants,
+      senderId: auth.uid,
+      type: msgType,
+      text: previewText,
+      ...(body.mediaPath ? { mediaPath: body.mediaPath } : {}),
+      ...(body.memeId ? { memeId: body.memeId } : {}),
+      ...(msgType === "campus_place" ? { placePayload: body.placePayload } : {}),
+      ...(replyPayload ? { replyTo: replyPayload } : {}),
+      reactions: {},
+      deleted: false,
+      readBy: [auth.uid],
+      createdAt: FieldValue.serverTimestamp(),
+    });
 
-      const currentUnread = Number(
-        freshConv.data()?.unreadCounts?.[recipientUid] || 0
-      );
+    batch.update(convRef, {
+      lastMessageText: previewText.slice(0, 120),
+      lastMessageSenderId: auth.uid,
+      lastMessageAt: FieldValue.serverTimestamp(),
+      [`unreadCounts.${recipientUid}`]: FieldValue.increment(1),
+      [`unreadCounts.${auth.uid}`]: 0,
+      [`typing.${auth.uid}`]: false,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
 
-      tx.set(msgRef, {
+    await batch.commit();
+
+    return NextResponse.json({
+      ok: true,
+      messageId: msgRef.id,
+      message: {
         id: msgRef.id,
         conversationId,
         participants,
@@ -248,37 +280,13 @@ export async function POST(req: Request) {
         ...(body.mediaPath ? { mediaPath: body.mediaPath } : {}),
         ...(body.memeId ? { memeId: body.memeId } : {}),
         ...(msgType === "campus_place" ? { placePayload: body.placePayload } : {}),
-        ...(body.replyTo?.messageId
-          ? {
-              replyTo: {
-                messageId: body.replyTo.messageId,
-                senderId: body.replyTo.senderId,
-                text: String(body.replyTo.text || "").slice(0, 120),
-              },
-            }
-          : {}),
+        ...(replyPayload ? { replyTo: replyPayload } : {}),
         reactions: {},
         deleted: false,
         readBy: [auth.uid],
-        createdAt: FieldValue.serverTimestamp(),
-      });
-
-      tx.update(convRef, {
-        lastMessageText: previewText.slice(0, 120),
-        lastMessageSenderId: auth.uid,
-        lastMessageAt: FieldValue.serverTimestamp(),
-        [`unreadCounts.${recipientUid}`]: currentUnread + 1,
-        [`unreadCounts.${auth.uid}`]: 0,
-        [`typing.${auth.uid}`]: false,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+        createdAt: nowIso,
+      },
     });
-
-    await markUnreadMessagesInConversation(db, conversationId, auth.uid).catch(
-      () => {}
-    );
-
-    return NextResponse.json({ ok: true, messageId: msgRef.id });
   } catch (err) {
     return handleApiError(err);
   }

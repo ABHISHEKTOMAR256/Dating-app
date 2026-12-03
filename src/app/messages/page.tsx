@@ -290,12 +290,22 @@ function MessagesContent() {
       where("participants", "array-contains", firebaseUser.uid)
     );
 
+    const mergeWithOptimistic = (serverList: MessageRecord[]) => {
+      setMessages((prev) => {
+        const pendingOptimistic = prev.filter((m) =>
+          m.id.startsWith("optimistic-")
+        );
+        if (pendingOptimistic.length === 0) return serverList;
+        return [...serverList, ...pendingOptimistic];
+      });
+    };
+
     const syncActiveNow = () => {
       apiFetch(`/api/messages?conversationId=${encodeURIComponent(activeConvId)}`)
         .then((r) => r.json())
         .then((d) => {
           if (!cancelled && Array.isArray(d.messages)) {
-            setMessages(d.messages);
+            mergeWithOptimistic(d.messages);
             markActiveRead(activeConvId);
           }
         })
@@ -308,7 +318,7 @@ function MessagesContent() {
       if (document.visibilityState === "visible") {
         syncActiveNow();
       }
-    }, 2500);
+    }, 1200);
 
     const unsub = onSnapshot(
       q,
@@ -337,7 +347,7 @@ function MessagesContent() {
               createdAt: d.createdAt,
             } as MessageRecord;
           });
-        setMessages(list);
+        mergeWithOptimistic(list);
         markActiveRead(activeConvId);
       },
       () => {
@@ -355,7 +365,7 @@ function MessagesContent() {
   const visibleMessages = activeConvId ? messages : [];
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
   }, [visibleMessages.length]);
 
   const partnerMap = useMemo(() => {
@@ -417,8 +427,7 @@ function MessagesContent() {
 
   const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeConvId || !draftText.trim() || sending || !firebaseUser) return;
-    setSending(true);
+    if (!activeConvId || !draftText.trim() || !firebaseUser) return;
     sendTypingStatus(false);
     const content = draftText.trim();
     const replyPayload = replyTo;
@@ -430,7 +439,7 @@ function MessagesContent() {
     setReplyTo(null);
     setEmojiOpen(false);
 
-    // Optimistic immediate UI update so chat feels instant
+    // Optimistic immediate UI update so chat drops instantly with zero input lock
     setMessages((prev) => [
       ...prev,
       {
@@ -471,15 +480,20 @@ function MessagesContent() {
           ...(replyPayload ? { replyTo: replyPayload } : {}),
         }),
       });
-      if (res.ok) {
-        await refreshActiveMessages(activeConvId);
-      } else {
+      const data = await res.json();
+      if (res.ok && data?.message) {
+        setMessages((prev) => {
+          const alreadySynced = prev.some((m) => m.id === data.message.id);
+          if (alreadySynced) {
+            return prev.filter((m) => m.id !== optimisticId);
+          }
+          return prev.map((m) => (m.id === optimisticId ? data.message : m));
+        });
+      } else if (!res.ok) {
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       }
     } catch {
       setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
-    } finally {
-      setSending(false);
     }
   };
 
@@ -1370,7 +1384,7 @@ function MessagesContent() {
 
                 <button
                   type="submit"
-                  disabled={!draftText.trim() || sending}
+                  disabled={!draftText.trim()}
                   className="romantic-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition hover:opacity-95 disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" />

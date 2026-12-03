@@ -73,6 +73,7 @@ export async function verifyStudentRequest(
     allowUnverified?: boolean;
     allowIncompleteOnboarding?: boolean;
     requireAdmin?: boolean;
+    checkRevoked?: boolean;
   } = {}
 ): Promise<AuthenticatedStudent> {
   const extracted = await extractToken(req);
@@ -81,11 +82,12 @@ export async function verifyStudentRequest(
   }
 
   const adminAuth = getAdminAuth();
+  const checkRevoked = options.checkRevoked === true;
   let decoded;
   try {
     decoded = extracted.isSessionCookie
-      ? await adminAuth.verifySessionCookie(extracted.token, true)
-      : await adminAuth.verifyIdToken(extracted.token, true);
+      ? await adminAuth.verifySessionCookie(extracted.token, checkRevoked)
+      : await adminAuth.verifyIdToken(extracted.token, checkRevoked);
   } catch {
     throw new ApiAuthError(
       "Your session is invalid or expired. Please sign in again.",
