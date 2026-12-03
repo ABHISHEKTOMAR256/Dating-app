@@ -564,9 +564,6 @@ export function CampusMapView({
                     <Users className="h-3.5 w-3.5 text-emerald-500" />
                     Online here ({(onlineByPlace[selectedPlace.id] || []).length})
                   </span>
-                  <span className="text-[10px] text-[var(--text-muted)]">
-                    Opt-in public check-in only
-                  </span>
                 </div>
                 {(onlineByPlace[selectedPlace.id] || []).length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">

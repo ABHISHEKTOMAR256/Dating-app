@@ -404,19 +404,12 @@ export default function VerificationPage() {
           </p>
 
           {geminiConfigured === false && (
-            <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div>
-                <p className="font-semibold">
-                  Gemini API key not configured yet on server
-                </p>
-                <p className="mt-0.5">
-                  Add <code className="font-mono font-semibold">GEMINI_API_KEY=...</code>{" "}
-                  to <code className="font-mono">.env.local</code> and restart the
-                  dev server to activate instant live camera face recognition, or
-                  use manual moderator review below.
-                </p>
-              </div>
+            <div className="mt-3 flex items-center gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <p>
+                Instant AI face verification is currently unavailable. Please
+                use moderator review below.
+              </p>
             </div>
           )}
 

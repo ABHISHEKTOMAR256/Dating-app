@@ -825,30 +825,25 @@ export default function ProfilePage() {
 
         {/* Online / Offline Presence & Public Campus Spot */}
         <div className="card-surface flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`h-2.5 w-2.5 rounded-full ${
-                  isOnline ? "bg-emerald-500" : "bg-[var(--text-muted)]/60"
-                }`}
-              />
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
-                Status: {isOnline ? "Online" : "Offline"}
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                isOnline ? "bg-emerald-500" : "bg-[var(--text-muted)]/60"
+              }`}
+            />
+            <span className="text-sm font-semibold text-[var(--text-primary)]">
+              Status: {isOnline ? "Online" : "Offline"}
+            </span>
+            {approxRegion && isOnline && (
+              <span className="rounded-full bg-[var(--bg-lavender)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-burgundy)]">
+                Near {approxRegion}
               </span>
-              {approxRegion && isOnline && (
-                <span className="rounded-full bg-[var(--bg-lavender)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-burgundy)]">
-                  Near {approxRegion}
-                </span>
-              )}
-              {checkedInPlaceId && isOnline && (
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                  Checked in on Campus Map
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Toggle Online/Offline anytime. Your profile remains visible in Discover even when offline; campus map pins only show public spots you explicitly check into while online.
-            </p>
+            )}
+            {checkedInPlaceId && isOnline && (
+              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                Checked in on Campus Map
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
