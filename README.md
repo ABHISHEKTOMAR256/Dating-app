@@ -1,6 +1,8 @@
 # VelvetCampus (Phase 2) — Campus-Exclusive Meme-Driven Dating Platform
 
-VelvetCampus is a verified-student-only (18+) campus dating platform built with **Next.js (TypeScript)**, **Tailwind CSS**, **Framer Motion**, **Lucide React**, **Firebase** (Authentication, Cloud Firestore, Cloud Storage, Admin SDK, Cloud Messaging, App Check, App Hosting), **MapLibre GL JS**, and **Razorpay (Sandbox & Production)**.
+**Live Demo:** [https://datingapp123421.vercel.app/](https://datingapp123421.vercel.app/)
+
+VelvetCampus is a verified-student-only (18+) campus dating platform built with **Next.js (TypeScript)**, **Tailwind CSS**, **Framer Motion**, **Lucide React**, **Firebase** (Authentication, Cloud Firestore, Cloud Storage, Admin SDK, Cloud Messaging, App Check), **Google Gemini API (`@google/genai`)**, **MapLibre GL JS**, and **Razorpay (Sandbox & Production)**.
 
 ---
 
@@ -21,10 +23,10 @@ VelvetCampus is a verified-student-only (18+) campus dating platform built with 
   - **Primary** (mutual matches: text, emoji reactions, curated memes, photos, voice messages, reply-to, message deletion, typing indicators, optional read receipts).
   - **General** (Incognito alias conversations requiring mutual consent before identity reveal).
   - **Requests** (1 text-only intro message until accepted; silent decline/ignore & report/block).
-- **Incognito Mode, Video Verification & IP Security:**
-  - In-app camera liveness challenges + accessible alternative verification (`/verification`), temporary media deletion after review, and server-side approximate IP geolocation security alerts (`securityEvents`).
-- **MapLibre GL JS Campus Map (`/map`):**
-  - Free licensed map tile styles (Light & Dark synced automatically or manually), LPU Punjab campus boundary polygon, and 8 public location categories (`campusLocations` + `campus_places`) shareable directly in chat.
+- **Incognito Mode, Live Gemini Face Verification & IP Security:**
+  - Real-time live webcam 1-to-1 face recognition and anti-spoof verification powered by the **Google Gemini API (`@google/genai`)** (`/verification`, `/api/verification`), plus accessible manual verification and server-side approximate IP region alerts (`securityEvents`).
+- **Online/Offline Presence & MapLibre GL JS Campus Map (`/map`):**
+  - Toggle Online/Offline profile presence, discover offline and online profiles with quick filters (`All Eligible`, `Online Now`, `Video Verified`), opt in to public campus spot check-ins, and share curated campus spots directly in chat.
 - **Permanent Account Deletion (`Settings → Privacy & Account → Delete Account`):**
   - Requires recent authentication, hides profile immediately, cancels subscription, deletes Auth/Firestore/Storage media, and anonymizes message sender identifiers.
 
@@ -33,8 +35,9 @@ VelvetCampus is a verified-student-only (18+) campus dating platform built with 
 ## Step-by-Step Setup & Deployment
 
 1. **Copy Environment Variables:**
-   Copy [.env.example](file:///c:/Users/Abhishek%20Tomar/OneDrive/Documents/Desktop/dating%20app/.env.example) to `.env.local` and fill in your Firebase Web App and Service Account credentials.
-   - **MapLibre GL JS:** Uses free Carto Positron/Dark Matter styles out of the box (`NEXT_PUBLIC_MAPLIBRE_STYLE_LIGHT`, `NEXT_PUBLIC_MAPLIBRE_STYLE_DARK`) — no billing required.
+   Copy [`.env.example`](.env.example) to `.env.local` and fill in your Firebase Web App and Service Account credentials.
+   - **Google Gemini API:** Set server-only `GEMINI_API_KEY` (and optional `GEMINI_FACE_MODEL=gemini-3.5-flash-lite`) for live camera face verification.
+   - **MapLibre GL JS:** Uses Carto Voyager / Dark Matter styles (`NEXT_PUBLIC_CARTO_API_KEY`, `NEXT_PUBLIC_MAPLIBRE_STYLE_LIGHT`, `NEXT_PUBLIC_MAPLIBRE_STYLE_DARK`).
    - **Razorpay Sandbox:** Defaults to `RAZORPAY_SANDBOX_MODE=true`. Add Razorpay Test keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`) when ready to test live Razorpay modal & webhooks.
    - **IP Geolocation (Optional):** Set `IPINFO_TOKEN` for IPinfo Lite server-side region checks.
    - **App Check & FCM (Optional):** Set `NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY` and `NEXT_PUBLIC_FIREBASE_VAPID_KEY`.
