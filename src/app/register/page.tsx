@@ -10,7 +10,8 @@ import {
   signInWithPopup,
   signOut,
 } from "firebase/auth";
-import { ArrowLeft, Calendar, Heart, Lock, Mail } from "lucide-react";
+import { ArrowLeft, Calendar, Heart, Mail } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -221,18 +222,13 @@ export default function RegisterPage() {
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 Password (min 8 characters)
               </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[var(--text-muted)]" />
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Create a strong password"
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] py-3 pl-10 pr-4 text-sm focus:border-[var(--accent-burgundy)] focus:outline-none"
-                />
-              </div>
+              <PasswordInput
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Create a strong password"
+              />
             </div>
 
             <label className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">

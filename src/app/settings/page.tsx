@@ -27,6 +27,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useAuth, type SessionState } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { DATING_PREFERENCE_IDENTITIES } from "@/lib/constants";
@@ -866,12 +867,12 @@ function SettingsContent({ session }: { session: SessionState }) {
             {firebaseUser?.providerData.some(
               (p) => p.providerId === "password"
             ) && (
-              <input
-                type="password"
+              <PasswordInput
+                showLeadingLock={false}
                 value={reauthPassword}
                 onChange={(e) => setReauthPassword(e.target.value)}
                 placeholder="Confirm your password (recent authentication required)"
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
+                inputClassName="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2 pl-3 pr-10 text-xs focus:border-[var(--accent-burgundy)] focus:outline-none"
               />
             )}
 
