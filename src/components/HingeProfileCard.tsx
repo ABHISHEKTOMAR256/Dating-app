@@ -127,7 +127,7 @@ export function HingeProfileCard({
         disabled={busy}
         onClick={() => onSkip?.(profile.uid)}
         title="Skip Profile"
-        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-lavender)]/40 disabled:opacity-50"
+        className="inline-flex items-center justify-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-lavender)]/40 disabled:opacity-50 sm:gap-1.5 sm:px-4 sm:py-3"
       >
         <X className="h-4 w-4" />
         Skip
@@ -144,7 +144,7 @@ export function HingeProfileCard({
           })
         }
         title="Super Like"
-        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-lavender)]/60 px-3.5 py-3 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50"
+        className="inline-flex items-center justify-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-lavender)]/60 px-3 py-2.5 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50 sm:gap-1.5 sm:px-3.5 sm:py-3"
       >
         <Star className="h-4 w-4" />
         Super
@@ -161,7 +161,7 @@ export function HingeProfileCard({
           })
         }
         title="Send Crush"
-        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-soft-pink)]/70 px-3.5 py-3 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50"
+        className="inline-flex items-center justify-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-soft-pink)]/70 px-3 py-2.5 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50 sm:gap-1.5 sm:px-3.5 sm:py-3"
       >
         <Flame className="h-4 w-4" />
         Crush
@@ -177,7 +177,7 @@ export function HingeProfileCard({
             label: `Like ${profile.firstName}`,
           })
         }
-        className="romantic-gradient inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-5 py-3 text-xs font-semibold text-white shadow-md transition hover:opacity-95 disabled:opacity-50"
+        className="romantic-gradient inline-flex min-w-[84px] flex-1 items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold text-white shadow-md transition hover:opacity-95 disabled:opacity-50 sm:px-5 sm:py-3"
       >
         <Heart className="h-4 w-4 fill-current" />
         Like

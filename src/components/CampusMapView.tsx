@@ -495,8 +495,8 @@ export function CampusMapView({
 
       {/* Map + Details Grid */}
       <div className="grid gap-5 lg:grid-cols-[1.45fr_1fr]">
-        <div className="card-surface relative min-h-[440px] overflow-hidden rounded-[2rem]">
-          <div ref={mapContainerRef} className="h-[440px] w-full lg:h-[520px]" />
+        <div className="card-surface relative min-h-[340px] overflow-hidden rounded-[2rem] sm:min-h-[440px]">
+          <div ref={mapContainerRef} className="h-[340px] w-full sm:h-[440px] lg:h-[520px]" />
 
           <button
             type="button"

@@ -32,7 +32,7 @@ const ALLOWED_AUDIO_TYPES = new Set([
 
 const ALLOWED_VIDEO_TYPES = new Set(["video/webm", "video/mp4"]);
 
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_SPARK_FALLBACK_BYTES = 750 * 1024;
 
 export async function GET(req: Request) {
@@ -134,7 +134,7 @@ export async function POST(req: Request) {
 
     if (file.size <= 0 || file.size > MAX_BYTES) {
       throw new ApiAuthError(
-        "File size must be between 1 byte and 10 MB.",
+        "File size must be between 1 byte and 25 MB.",
         400,
         "FILE_TOO_LARGE"
       );

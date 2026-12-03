@@ -3,63 +3,9 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { compressImageForUpload } from "@/lib/client/image-compress";
 import { photoProxyUrl } from "@/lib/server/sanitize";
 import type { ProfilePhoto } from "@/lib/types";
-
-async function compressImageForUpload(file: File): Promise<File> {
-  if (typeof window === "undefined" || file.size <= 350 * 1024) {
-    return file;
-  }
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const maxDim = 1200;
-      let { width, height } = img;
-      if (width > maxDim || height > maxDim) {
-        if (width >= height) {
-          height = Math.round((height * maxDim) / width);
-          width = maxDim;
-        } else {
-          width = Math.round((width * maxDim) / height);
-          height = maxDim;
-        }
-      }
-
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve(file);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, width, height);
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) {
-            resolve(file);
-            return;
-          }
-          resolve(
-            new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), {
-              type: "image/jpeg",
-            })
-          );
-        },
-        "image/jpeg",
-        0.82
-      );
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(file);
-    };
-    img.src = objectUrl;
-  });
-}
 
 export function PhotoUploader({
   photos,
@@ -200,11 +146,11 @@ export function PhotoUploader({
               {uploading ? "Uploading..." : "Add Photograph"}
             </span>
             <span className="text-[10px] text-[var(--text-muted)]">
-              {photos.length}/{maxPhotos} · Max 5MB
+              {photos.length}/{maxPhotos} · Up to 25MB (auto-optimized)
             </span>
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif"
+              accept="image/*"
               multiple
               disabled={uploading}
               onChange={handleFileChange}

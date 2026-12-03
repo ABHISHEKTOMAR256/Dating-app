@@ -363,21 +363,20 @@ export async function PATCH(req: Request) {
         const unreadMsgs = await db
           .collection("messages")
           .where("conversationId", "==", conversationId)
-          .limit(50)
           .get();
 
-        const batch = db.batch();
-        let hasMsgUpdates = false;
-        unreadMsgs.forEach((doc) => {
+        const unreadDocs = unreadMsgs.docs.filter((doc) => {
           const readBy = (doc.data()?.readBy || []) as string[];
-          if (!readBy.includes(auth.uid)) {
+          return !readBy.includes(auth.uid);
+        });
+
+        for (let i = 0; i < unreadDocs.length; i += 400) {
+          const batch = db.batch();
+          unreadDocs.slice(i, i + 400).forEach((doc) => {
             batch.update(doc.ref, {
               readBy: FieldValue.arrayUnion(auth.uid),
             });
-            hasMsgUpdates = true;
-          }
-        });
-        if (hasMsgUpdates) {
+          });
           await batch.commit();
         }
       }

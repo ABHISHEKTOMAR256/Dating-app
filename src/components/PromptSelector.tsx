@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ImagePlus, Mic, Plus, Search, Square, Trash2, Type } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { compressImageForUpload } from "@/lib/client/image-compress";
 import {
   PROMPT_CATEGORIES,
   PROMPTS_CATALOG,
@@ -80,8 +81,9 @@ export function PromptSelector({
     setUploadingIndex(index);
     setError(null);
     try {
+      const prepared = await compressImageForUpload(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", prepared);
       formData.append("kind", "photo");
       const res = await apiFetch("/api/media", { method: "POST", body: formData });
       const data = await res.json();

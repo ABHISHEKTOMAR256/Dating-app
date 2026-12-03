@@ -31,6 +31,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { ReportBlockModal } from "@/components/ReportBlockModal";
 import { useAuth } from "@/context/AuthContext";
+import { compressImageForUpload } from "@/lib/client/image-compress";
 import { QUICK_EMOJIS } from "@/lib/constants";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { CURATED_MEMES } from "@/lib/memes-catalog";
@@ -99,6 +100,7 @@ function MessagesContent() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef(false);
+  const optimisticSeqRef = useRef(0);
 
   const loadMatchesAndRequests = useCallback(async () => {
     const [mRes, rRes] = await Promise.all([
@@ -140,6 +142,52 @@ function MessagesContent() {
     return 0;
   };
 
+  const markActiveRead = useCallback(
+    (convId: string) => {
+      const myUid = firebaseUser?.uid;
+      if (!myUid) return;
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? { ...c, unreadCounts: { ...(c.unreadCounts || {}), [myUid]: 0 } }
+            : c
+        )
+      );
+      void apiFetch("/api/messages", {
+        method: "PATCH",
+        body: JSON.stringify({ conversationId: convId, markRead: true }),
+      }).catch(() => {});
+    },
+    [apiFetch, firebaseUser]
+  );
+
+  const refreshActiveMessages = useCallback(
+    async (convId: string) => {
+      try {
+        const res = await apiFetch(
+          `/api/messages?conversationId=${encodeURIComponent(convId)}`
+        );
+        const d = await res.json();
+        if (Array.isArray(d.messages)) {
+          setMessages(d.messages);
+          const myUid = firebaseUser?.uid;
+          if (
+            myUid &&
+            d.messages.some(
+              (m: MessageRecord) =>
+                m.senderId !== myUid && !(m.readBy || []).includes(myUid)
+            )
+          ) {
+            markActiveRead(convId);
+          }
+        }
+      } catch {
+        // Ignore transient sync error
+      }
+    },
+    [apiFetch, firebaseUser, markActiveRead]
+  );
+
   useEffect(() => {
     if (!firebaseUser || !session?.onboardingComplete) return;
     let cancelled = false;
@@ -164,6 +212,12 @@ function MessagesContent() {
     };
 
     loadConvsFallback();
+
+    const syncInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadConvsFallback();
+      }
+    }, 5000);
 
     const unsub = onSnapshot(
       q,
@@ -203,6 +257,7 @@ function MessagesContent() {
 
     return () => {
       cancelled = true;
+      clearInterval(syncInterval);
       unsub();
     };
   }, [firebaseUser, session?.onboardingComplete, apiFetch]);
@@ -216,18 +271,25 @@ function MessagesContent() {
       where("participants", "array-contains", firebaseUser.uid)
     );
 
-    const loadMessagesFallback = () => {
+    const syncActiveNow = () => {
       apiFetch(`/api/messages?conversationId=${encodeURIComponent(activeConvId)}`)
         .then((r) => r.json())
         .then((d) => {
           if (!cancelled && Array.isArray(d.messages)) {
             setMessages(d.messages);
+            markActiveRead(activeConvId);
           }
         })
         .catch(() => {});
     };
 
-    loadMessagesFallback();
+    syncActiveNow();
+
+    const activePoll = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncActiveNow();
+      }
+    }, 2500);
 
     const unsub = onSnapshot(
       q,
@@ -257,22 +319,19 @@ function MessagesContent() {
             } as MessageRecord;
           });
         setMessages(list);
-
-        void apiFetch("/api/messages", {
-          method: "PATCH",
-          body: JSON.stringify({ conversationId: activeConvId, markRead: true }),
-        }).catch(() => {});
+        markActiveRead(activeConvId);
       },
       () => {
-        loadMessagesFallback();
+        syncActiveNow();
       }
     );
 
     return () => {
       cancelled = true;
+      clearInterval(activePoll);
       unsub();
     };
-  }, [firebaseUser, activeConvId, apiFetch]);
+  }, [firebaseUser, activeConvId, apiFetch, markActiveRead]);
 
   const visibleMessages = activeConvId ? messages : [];
 
@@ -339,14 +398,50 @@ function MessagesContent() {
 
   const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeConvId || !draftText.trim() || sending) return;
+    if (!activeConvId || !draftText.trim() || sending || !firebaseUser) return;
     setSending(true);
     sendTypingStatus(false);
     const content = draftText.trim();
     const replyPayload = replyTo;
+    optimisticSeqRef.current += 1;
+    const optimisticId = `optimistic-${optimisticSeqRef.current}`;
+    const nowIso = new Date().toISOString();
+
     setDraftText("");
     setReplyTo(null);
     setEmojiOpen(false);
+
+    // Optimistic immediate UI update so chat feels instant
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: optimisticId,
+        conversationId: activeConvId,
+        participants: activeConversation?.participants || [firebaseUser.uid, activePartnerUid],
+        senderId: firebaseUser.uid,
+        type: "text",
+        text: content,
+        ...(replyPayload ? { replyTo: replyPayload } : {}),
+        reactions: {},
+        deleted: false,
+        readBy: [firebaseUser.uid],
+        createdAt: nowIso,
+      },
+    ]);
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeConvId
+          ? {
+              ...c,
+              lastMessageText: content,
+              lastMessageSenderId: firebaseUser.uid,
+              lastMessageAt: nowIso,
+              updatedAt: nowIso,
+            }
+          : c
+      )
+    );
+
     try {
       const res = await apiFetch("/api/messages", {
         method: "POST",
@@ -358,13 +453,12 @@ function MessagesContent() {
         }),
       });
       if (res.ok) {
-        apiFetch(`/api/messages?conversationId=${encodeURIComponent(activeConvId)}`)
-          .then((r) => r.json())
-          .then((d) => {
-            if (Array.isArray(d.messages)) setMessages(d.messages);
-          })
-          .catch(() => {});
+        await refreshActiveMessages(activeConvId);
+      } else {
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       }
+    } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
     } finally {
       setSending(false);
     }
@@ -376,14 +470,15 @@ function MessagesContent() {
     if (!file || !activeConvId) return;
     setSending(true);
     try {
+      const prepared = await compressImageForUpload(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", prepared);
       formData.append("kind", "chat_image");
       formData.append("conversationId", activeConvId);
       const up = await apiFetch("/api/media", { method: "POST", body: formData });
       const upData = await up.json();
       if (up.ok && upData.storagePath) {
-        await apiFetch("/api/messages", {
+        const res = await apiFetch("/api/messages", {
           method: "POST",
           body: JSON.stringify({
             conversationId: activeConvId,
@@ -391,6 +486,7 @@ function MessagesContent() {
             mediaPath: upData.storagePath,
           }),
         });
+        if (res.ok) await refreshActiveMessages(activeConvId);
       }
     } finally {
       setSending(false);
@@ -447,7 +543,7 @@ function MessagesContent() {
   const handleSendMeme = async (memeId: string) => {
     if (!activeConvId) return;
     setMemeOpen(false);
-    await apiFetch("/api/messages", {
+    const res = await apiFetch("/api/messages", {
       method: "POST",
       body: JSON.stringify({
         conversationId: activeConvId,
@@ -455,6 +551,7 @@ function MessagesContent() {
         memeId,
       }),
     });
+    if (res.ok) await refreshActiveMessages(activeConvId);
   };
 
   const openSpotPicker = async () => {
@@ -473,7 +570,7 @@ function MessagesContent() {
     setSending(true);
     setSpotPickerOpen(false);
     try {
-      await apiFetch("/api/messages", {
+      const res = await apiFetch("/api/messages", {
         method: "POST",
         body: JSON.stringify({
           conversationId: activeConvId,
@@ -489,6 +586,7 @@ function MessagesContent() {
           },
         }),
       });
+      if (res.ok) await refreshActiveMessages(activeConvId);
     } finally {
       setSending(false);
     }
@@ -504,6 +602,7 @@ function MessagesContent() {
         reactionEmoji: emoji,
       }),
     });
+    await refreshActiveMessages(activeConvId);
   };
 
   const handleDeleteMessage = async (messageId: string) => {
@@ -516,6 +615,7 @@ function MessagesContent() {
         deleteMessage: true,
       }),
     });
+    await refreshActiveMessages(activeConvId);
   };
 
   const handleRevealIdentity = async () => {
@@ -559,10 +659,10 @@ function MessagesContent() {
 
   return (
     <AppShell>
-      <div className="card-surface grid h-[calc(100vh-11.5rem)] min-h-[560px] overflow-hidden rounded-[2rem] md:grid-cols-[330px_1fr] lg:h-[calc(100vh-5rem)]">
+      <div className="card-surface grid h-[calc(100dvh-10.5rem)] min-h-[380px] overflow-hidden rounded-2xl sm:rounded-[2rem] md:min-h-[540px] md:grid-cols-[300px_1fr] lg:h-[calc(100dvh-4.5rem)]">
         {/* Left Pane: Instagram-style Primary / General / Requests Tabs */}
         <aside
-          className={`flex flex-col border-r border-[var(--border-subtle)] ${
+          className={`min-h-0 flex-col border-b border-[var(--border-subtle)] md:border-b-0 md:border-r ${
             activeConvId && activeTab !== "requests" ? "hidden md:flex" : "flex"
           }`}
         >
@@ -689,7 +789,10 @@ function MessagesContent() {
                   <button
                     key={conv.id}
                     type="button"
-                    onClick={() => setSelectedConvId(conv.id)}
+                    onClick={() => {
+                      setSelectedConvId(conv.id);
+                      markActiveRead(conv.id);
+                    }}
                     className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
                       selected
                         ? "bg-[var(--bg-soft-pink)]/70"
@@ -736,7 +839,7 @@ function MessagesContent() {
 
         {/* Active Chat Pane */}
         <section
-          className={`flex flex-col ${
+          className={`min-h-0 flex-col ${
             activeConvId && activeTab !== "requests"
               ? "flex"
               : "hidden md:flex"
@@ -900,7 +1003,7 @@ function MessagesContent() {
                           </div>
                         ) : (
                           <div
-                            className={`max-w-[80%] rounded-3xl px-4 py-2.5 text-sm leading-relaxed sm:max-w-md ${
+                            className={`max-w-[82%] break-words rounded-3xl px-4 py-2.5 text-sm leading-relaxed sm:max-w-md ${
                               isMine
                                 ? "romantic-gradient text-white"
                                 : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
@@ -916,9 +1019,9 @@ function MessagesContent() {
                         <span>{formatTime(msg.createdAt)}</span>
                         {isMine &&
                           (readByPartner ? (
-                            <CheckCheck className="h-3 w-3 text-[var(--accent-burgundy)]" />
+                            <CheckCheck className="h-3.5 w-3.5 text-[var(--accent-burgundy)]" />
                           ) : (
-                            <Check className="h-3 w-3" />
+                            <Check className="h-3.5 w-3.5" />
                           ))}
                         {reactionValues.length > 0 && (
                           <span className="rounded-full bg-[var(--bg-surface)] px-1.5 py-0.5 text-xs shadow-sm">
@@ -926,7 +1029,7 @@ function MessagesContent() {
                           </span>
                         )}
                         {!msg.deleted && (
-                          <div className="hidden items-center gap-1 group-hover:flex">
+                          <div className="flex items-center gap-1 opacity-75 sm:opacity-0 sm:group-hover:opacity-100">
                             {["❤️", "😂", "💀", "🔥"].map((em) => (
                               <button
                                 key={em}
@@ -1051,7 +1154,7 @@ function MessagesContent() {
               {/* Composer */}
               <form
                 onSubmit={handleSendText}
-                className="flex items-center gap-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-3 sm:px-5"
+                className="flex items-center gap-1 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-2.5 sm:gap-1.5 sm:px-5 sm:py-3"
               >
                 <button
                   type="button"
@@ -1061,7 +1164,7 @@ function MessagesContent() {
                     setSpotPickerOpen(false);
                   }}
                   title="Emoji"
-                  className="rounded-full p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-lavender)]/40"
+                  className="rounded-full p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-lavender)]/40 sm:p-2"
                 >
                   <Smile className="h-4.5 w-4.5" />
                 </button>
@@ -1073,18 +1176,18 @@ function MessagesContent() {
                     setSpotPickerOpen(false);
                   }}
                   title="Send Meme"
-                  className="rounded-full p-2 text-[var(--accent-burgundy)] hover:bg-[var(--bg-soft-pink)]/40"
+                  className="rounded-full p-1.5 text-[var(--accent-burgundy)] hover:bg-[var(--bg-soft-pink)]/40 sm:p-2"
                 >
                   <Flame className="h-4.5 w-4.5" />
                 </button>
                 <label
                   title="Share Photo"
-                  className="cursor-pointer rounded-full p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-lavender)]/40"
+                  className="cursor-pointer rounded-full p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-lavender)]/40 sm:p-2"
                 >
                   <ImagePlus className="h-4.5 w-4.5" />
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/*"
                     onChange={handleSendImage}
                     className="hidden"
                   />
@@ -1093,7 +1196,7 @@ function MessagesContent() {
                   type="button"
                   onClick={toggleVoiceNote}
                   title="Voice Message"
-                  className={`rounded-full p-2 ${
+                  className={`rounded-full p-1.5 sm:p-2 ${
                     recordingVoice
                       ? "bg-red-600 text-white"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-lavender)]/40"
@@ -1109,7 +1212,7 @@ function MessagesContent() {
                   type="button"
                   onClick={openSpotPicker}
                   title="Suggest public campus spot"
-                  className="rounded-full p-2 text-[var(--accent-burgundy)] hover:bg-[var(--bg-soft-pink)]/50"
+                  className="rounded-full p-1.5 text-[var(--accent-burgundy)] hover:bg-[var(--bg-soft-pink)]/50 sm:p-2"
                 >
                   <MapPin className="h-4.5 w-4.5" />
                 </button>
