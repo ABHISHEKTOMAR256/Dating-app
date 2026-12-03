@@ -20,6 +20,10 @@ import {
   computeCompatibility,
   isMutualCandidate,
 } from "../src/lib/server/matching.ts";
+import {
+  computeDistanceMeters,
+  formatPrivacyDistance,
+} from "../src/lib/server/geo.ts";
 import { toDiscoverableProfile } from "../src/lib/server/sanitize.ts";
 import type { PublicProfile, UserPreferences } from "../src/lib/types.ts";
 
@@ -179,6 +183,13 @@ function runTests() {
   });
   assert.equal(compat.sharedMemesCount, 2);
   assert.ok(compat.label.includes("Vibe Match"));
+
+  // 7. Privacy-safe Haversine distance rounding
+  const dMeters = computeDistanceMeters(31.255, 75.705, 31.258, 75.708);
+  assert.ok(dMeters > 300 && dMeters < 600);
+  assert.equal(formatPrivacyDistance(80).distanceLabel, "< 150 m away");
+  assert.equal(formatPrivacyDistance(365).distanceLabel, "~350 m away");
+  assert.equal(formatPrivacyDistance(1420).distanceLabel, "1.4 km away");
 
   console.log("All Phase 2 eligibility, privacy, meme, prompt & matching tests passed!");
 }

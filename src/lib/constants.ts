@@ -209,14 +209,14 @@ export const HINGE_PROMPTS = [
 ] as const;
 
 export const CAMPUS_PLACE_CATEGORIES = [
-  { id: "cafe", label: "Cafés" },
-  { id: "meeting_spot", label: "Meeting Spots" },
-  { id: "library", label: "Libraries" },
-  { id: "sports_ground", label: "Sports Grounds" },
-  { id: "restaurant", label: "Restaurants" },
-  { id: "landmark", label: "Landmarks" },
-  { id: "event_spot", label: "Public Events" },
-  { id: "date_spot", label: "Date Spots" },
+  { id: "cafe", label: "Coffee Dates" },
+  { id: "meeting_spot", label: "Golden Hour Spots" },
+  { id: "library", label: "Study Dates" },
+  { id: "sports_ground", label: "Active & Chill" },
+  { id: "restaurant", label: "Food & Chai" },
+  { id: "landmark", label: "Campus Icons" },
+  { id: "event_spot", label: "Night Hangouts" },
+  { id: "date_spot", label: "Romantic Walks" },
 ] as const;
 
 export const QUICK_EMOJIS = [

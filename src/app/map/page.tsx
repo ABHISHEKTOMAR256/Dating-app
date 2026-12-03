@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { CampusMapView } from "@/components/CampusMapView";
+import { CampusMapView, type OnlineCheckInUser } from "@/components/CampusMapView";
 import { useAuth } from "@/context/AuthContext";
 import { getDefaultCampus, type CampusConfig } from "@/lib/campus-config";
 import type { CampusPlace } from "@/lib/types";
@@ -15,28 +15,26 @@ function MapPageContent() {
   const [campus, setCampus] = useState<CampusConfig>(getDefaultCampus());
   const [places, setPlaces] = useState<CampusPlace[]>([]);
   const [onlineByPlace, setOnlineByPlace] = useState<
-    Record<
-      string,
-      {
-        uid: string;
-        firstName: string;
-        age: number;
-        course: string;
-        approxRegion?: string;
-      }[]
-    >
+    Record<string, OnlineCheckInUser[]>
   >({});
+  const [nearbyOnline, setNearbyOnline] = useState<OnlineCheckInUser[]>([]);
+  const [viewerLocationShared, setViewerLocationShared] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshPlaces = async () => {
+  const refreshPlaces = async (coords?: { lat: number; lng: number } | null) => {
     try {
-      const res = await apiFetch("/api/campus-places");
+      const qs = coords
+        ? `?lat=${encodeURIComponent(coords.lat)}&lng=${encodeURIComponent(coords.lng)}`
+        : "";
+      const res = await apiFetch(`/api/campus-places${qs}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load campus map.");
       if (data.campus) setCampus(data.campus);
       setPlaces(data.places || []);
       setOnlineByPlace(data.onlineByPlace || {});
+      setNearbyOnline(data.nearbyOnline || []);
+      setViewerLocationShared(Boolean(data.viewerLocationShared));
       await syncSession();
     } catch {
       // ignore transient refresh failure
@@ -54,6 +52,8 @@ function MapPageContent() {
         if (data.campus) setCampus(data.campus);
         setPlaces(data.places || []);
         setOnlineByPlace(data.onlineByPlace || {});
+        setNearbyOnline(data.nearbyOnline || []);
+        setViewerLocationShared(Boolean(data.viewerLocationShared));
       })
       .catch((err) => {
         if (!cancelled) {
@@ -89,6 +89,8 @@ function MapPageContent() {
           places={places}
           initialPlaceId={initialPlaceId}
           onlineByPlace={onlineByPlace}
+          nearbyOnline={nearbyOnline}
+          viewerLocationShared={viewerLocationShared}
           onCheckInChange={refreshPlaces}
         />
       )}

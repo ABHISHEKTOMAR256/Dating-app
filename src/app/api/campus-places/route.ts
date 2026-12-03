@@ -6,11 +6,28 @@ import {
   LPU_DEFAULT_CAMPUS_PLACES,
 } from "@/lib/campus-config";
 import { handleApiError, verifyStudentRequest } from "@/lib/server/auth";
+import {
+  computeDistanceMeters,
+  formatPrivacyDistance,
+} from "@/lib/server/geo";
 import { getBlockedUidSet } from "@/lib/server/match-helpers";
 import { toDiscoverableProfile } from "@/lib/server/sanitize";
 import type { CampusPlace, PublicProfile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+export interface CampusOnlinePerson {
+  uid: string;
+  firstName: string;
+  age: number;
+  course: string;
+  photoPath?: string;
+  approxRegion?: string;
+  checkedInPlaceId?: string | null;
+  checkedInPlaceName?: string;
+  distanceMeters?: number;
+  distanceLabel?: string;
+}
 
 export async function GET(req: Request) {
   try {
@@ -18,7 +35,16 @@ export async function GET(req: Request) {
     const db = getAdminDb();
     const campus = getCampusById(auth.campusId);
 
-    const [locSnap, legacySnap, onlineProfilesSnap, blockedSet] =
+    const url = new URL(req.url);
+    const qLat = Number(url.searchParams.get("lat"));
+    const qLng = Number(url.searchParams.get("lng"));
+    const hasQueryCoords =
+      url.searchParams.has("lat") &&
+      url.searchParams.has("lng") &&
+      Number.isFinite(qLat) &&
+      Number.isFinite(qLng);
+
+    const [locSnap, legacySnap, onlineProfilesSnap, viewerProfileSnap, blockedSet] =
       await Promise.all([
         db
           .collection("campusLocations")
@@ -35,6 +61,7 @@ export async function GET(req: Request) {
           .where("paused", "==", false)
           .limit(100)
           .get(),
+        db.collection("profiles").doc(auth.uid).get(),
         getBlockedUidSet(auth.uid),
       ]);
 
@@ -77,35 +104,118 @@ export async function GET(req: Request) {
         .filter((p) => p.active);
     }
 
-    // Group ONLY online, non-incognito, unblocked students who opted in to check into a public spot.
-    // Never exposes offline students, raw IPs, continuous GPS, or private addresses.
-    const onlineByPlace: Record<
-      string,
-      { uid: string; firstName: string; age: number; course: string; approxRegion?: string }[]
-    > = {};
+    const placeById = new Map<string, CampusPlace>(
+      places.map((p) => [p.id, p])
+    );
+
+    const viewerData = viewerProfileSnap.exists
+      ? (viewerProfileSnap.data() as PublicProfile)
+      : null;
+
+    const viewerCoords = hasQueryCoords
+      ? { lat: qLat, lng: qLng }
+      : viewerData?.approxLocation &&
+        typeof viewerData.approxLocation.lat === "number" &&
+        typeof viewerData.approxLocation.lng === "number"
+      ? viewerData.approxLocation
+      : viewerData?.checkedInPlaceId && placeById.has(viewerData.checkedInPlaceId)
+      ? {
+          lat: placeById.get(viewerData.checkedInPlaceId)!.lat,
+          lng: placeById.get(viewerData.checkedInPlaceId)!.lng,
+        }
+      : null;
+
+    const placesWithDistance = places.map((place) => {
+      if (!viewerCoords) return place;
+      const dist = formatPrivacyDistance(
+        computeDistanceMeters(
+          viewerCoords.lat,
+          viewerCoords.lng,
+          place.lat,
+          place.lng
+        )
+      );
+      return {
+        ...place,
+        distanceMeters: dist.distanceMeters,
+        distanceLabel: dist.distanceLabel,
+      };
+    });
+
+    // Collect online, non-incognito, unblocked students (with safe device-to-device distance only).
+    const onlineByPlace: Record<string, CampusOnlinePerson[]> = {};
+    const nearbyOnline: CampusOnlinePerson[] = [];
 
     onlineProfilesSnap.forEach((doc) => {
       const raw = doc.data() as PublicProfile;
-      if (blockedSet.has(raw.uid) || raw.incognitoMode) return;
+      if (raw.uid === auth.uid || blockedSet.has(raw.uid) || raw.incognitoMode) {
+        return;
+      }
       const sanitized = toDiscoverableProfile(raw);
-      if (!sanitized.isOnline || !sanitized.checkedInPlaceId) return;
+      if (!sanitized.isOnline) return;
 
-      const placeId = sanitized.checkedInPlaceId;
-      if (!onlineByPlace[placeId]) onlineByPlace[placeId] = [];
-      onlineByPlace[placeId].push({
+      const checkedPlace = sanitized.checkedInPlaceId
+        ? placeById.get(sanitized.checkedInPlaceId) || null
+        : null;
+
+      const targetCoords =
+        raw.approxLocation &&
+        typeof raw.approxLocation.lat === "number" &&
+        typeof raw.approxLocation.lng === "number"
+          ? raw.approxLocation
+          : checkedPlace
+          ? { lat: checkedPlace.lat, lng: checkedPlace.lng }
+          : null;
+
+      const dist =
+        viewerCoords && targetCoords
+          ? formatPrivacyDistance(
+              computeDistanceMeters(
+                viewerCoords.lat,
+                viewerCoords.lng,
+                targetCoords.lat,
+                targetCoords.lng
+              )
+            )
+          : null;
+
+      const person: CampusOnlinePerson = {
         uid: sanitized.uid,
         firstName: sanitized.firstName,
         age: sanitized.age,
         course: sanitized.course,
+        photoPath: sanitized.photos?.[0]?.storagePath,
         ...(sanitized.approxRegion ? { approxRegion: sanitized.approxRegion } : {}),
-      });
+        checkedInPlaceId: sanitized.checkedInPlaceId || null,
+        ...(checkedPlace ? { checkedInPlaceName: checkedPlace.name } : {}),
+        ...(dist
+          ? {
+              distanceMeters: dist.distanceMeters,
+              distanceLabel: dist.distanceLabel,
+            }
+          : {}),
+      };
+
+      nearbyOnline.push(person);
+
+      if (sanitized.checkedInPlaceId) {
+        const placeId = sanitized.checkedInPlaceId;
+        if (!onlineByPlace[placeId]) onlineByPlace[placeId] = [];
+        onlineByPlace[placeId].push(person);
+      }
     });
+
+    nearbyOnline.sort(
+      (a, b) => (a.distanceMeters ?? 999999) - (b.distanceMeters ?? 999999)
+    );
 
     return NextResponse.json(
       {
         campus,
-        places,
+        places: placesWithDistance,
         onlineByPlace,
+        nearbyOnline,
+        viewerLocationShared: Boolean(viewerData?.locationShared || hasQueryCoords),
       },
       { headers: { "Cache-Control": "no-store" } }
     );

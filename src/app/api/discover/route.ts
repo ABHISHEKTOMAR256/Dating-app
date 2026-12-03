@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { LPU_DEFAULT_CAMPUS_PLACES } from "@/lib/campus-config";
 import {
   enforceRateLimit,
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
+import {
+  computeDistanceMeters,
+  formatPrivacyDistance,
+} from "@/lib/server/geo";
 import { getBlockedUidSet } from "@/lib/server/match-helpers";
 import { computeCompatibility, isMutualCandidate } from "@/lib/server/matching";
 import { toDiscoverableProfile } from "@/lib/server/sanitize";
@@ -187,6 +192,17 @@ export async function GET(req: Request) {
     }
 
     const nowMs = Date.now();
+    const viewerCoords =
+      viewerProfile.approxLocation &&
+      typeof viewerProfile.approxLocation.lat === "number" &&
+      typeof viewerProfile.approxLocation.lng === "number"
+        ? viewerProfile.approxLocation
+        : viewerProfile.checkedInPlaceId
+        ? LPU_DEFAULT_CAMPUS_PLACES.find(
+            (p) => p.id === viewerProfile.checkedInPlaceId
+          ) || null
+        : null;
+
     const ranked = eligible
       .map((candidate) => {
         const memeInfo = candidateMemeMap.get(candidate.uid);
@@ -200,8 +216,32 @@ export async function GET(req: Request) {
             new Date(candidate.activeBoostUntil).getTime() > nowMs
         );
         const priorityScore = compatibility.score + (boosted ? 20 : 0);
+
+        const candidateCoords =
+          candidate.approxLocation &&
+          typeof candidate.approxLocation.lat === "number" &&
+          typeof candidate.approxLocation.lng === "number"
+            ? candidate.approxLocation
+            : candidate.checkedInPlaceId
+            ? LPU_DEFAULT_CAMPUS_PLACES.find(
+                (p) => p.id === candidate.checkedInPlaceId
+              ) || null
+            : null;
+
+        const distance =
+          viewerCoords && candidateCoords
+            ? formatPrivacyDistance(
+                computeDistanceMeters(
+                  viewerCoords.lat,
+                  viewerCoords.lng,
+                  candidateCoords.lat,
+                  candidateCoords.lng
+                )
+              )
+            : null;
+
         return {
-          profile: toDiscoverableProfile(candidate, compatibility),
+          profile: toDiscoverableProfile(candidate, compatibility, distance),
           priorityScore,
           boosted,
         };

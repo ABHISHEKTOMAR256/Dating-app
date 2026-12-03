@@ -245,6 +245,8 @@ export async function DELETE(req: Request) {
         {
           onlineStatus: "offline",
           checkedInPlaceId: null,
+          approxLocation: null,
+          locationShared: false,
           updatedAt: FieldValue.serverTimestamp(),
         },
         { merge: true }

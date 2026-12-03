@@ -10,7 +10,8 @@ import type {
  */
 export function toDiscoverableProfile(
   profile: PublicProfile,
-  compatibility?: CompatibilityExplanation
+  compatibility?: CompatibilityExplanation,
+  distance?: { distanceMeters: number; distanceLabel: string } | null
 ): DiscoverableProfile {
   const displayGender = profile.showGenderIdentity
     ? profile.genderIdentity === "Self-Describe" && profile.genderSelfDescribe
@@ -75,6 +76,12 @@ export function toDiscoverableProfile(
     isOnline,
     checkedInPlaceId: isOnline ? profile.checkedInPlaceId || null : null,
     approxRegion: isOnline ? profile.approxRegion || undefined : undefined,
+    ...(isOnline && distance
+      ? {
+          distanceMeters: distance.distanceMeters,
+          distanceLabel: distance.distanceLabel,
+        }
+      : {}),
     ...(compatibility ? { compatibility } : {}),
   };
 }

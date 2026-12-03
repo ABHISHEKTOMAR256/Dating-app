@@ -102,6 +102,8 @@ export interface PublicProfile {
   onlineStatus?: "online" | "offline";
   checkedInPlaceId?: string | null;
   approxRegion?: string;
+  locationShared?: boolean;
+  approxLocation?: { lat: number; lng: number; updatedAt: string } | null;
   showActivityStatus?: boolean;
   active: boolean;
   paused: boolean;
@@ -150,6 +152,8 @@ export interface DiscoverableProfile {
   isOnline?: boolean;
   checkedInPlaceId?: string | null;
   approxRegion?: string;
+  distanceMeters?: number;
+  distanceLabel?: string;
   compatibility?: CompatibilityExplanation;
 }
 
@@ -326,6 +330,8 @@ export interface CampusPlace {
   openHours?: string;
   lat: number;
   lng: number;
+  distanceMeters?: number;
+  distanceLabel?: string;
   active: boolean;
   createdAt?: string;
 }

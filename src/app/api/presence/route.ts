@@ -7,6 +7,7 @@ import {
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
+import { roundCoordForPrivacy } from "@/lib/server/geo";
 import { toMillis } from "@/lib/server/match-helpers";
 
 export async function POST(req: Request) {
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
       onlineStatus?: "online" | "offline";
       checkedInPlaceId?: string | null;
       shareApproxRegion?: boolean;
+      shareLocation?: boolean;
+      location?: { lat?: number; lng?: number } | null;
     };
 
     const db = getAdminDb();
@@ -31,9 +34,45 @@ export async function POST(req: Request) {
       if (body.onlineStatus === "online") {
         updates.lastActiveAt = new Date().toISOString();
       } else {
-        // Automatically clear public spot check-in when switching offline
+        // Clear public spot check-in and live device coordinates when going offline
         updates.checkedInPlaceId = null;
+        updates.approxLocation = null;
+        updates.locationShared = false;
       }
+    }
+
+    if (body.shareLocation === false || body.location === null) {
+      updates.approxLocation = null;
+      updates.locationShared = false;
+    } else if (
+      body.location &&
+      typeof body.location.lat === "number" &&
+      typeof body.location.lng === "number"
+    ) {
+      const { lat, lng } = body.location;
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        throw new ApiAuthError(
+          "Invalid device location coordinates.",
+          400,
+          "INVALID_LOCATION"
+        );
+      }
+      const nowIso = new Date().toISOString();
+      updates.approxLocation = {
+        lat: roundCoordForPrivacy(lat),
+        lng: roundCoordForPrivacy(lng),
+        updatedAt: nowIso,
+      };
+      updates.locationShared = true;
+      updates.onlineStatus = "online";
+      updates.lastActiveAt = nowIso;
     }
 
     if (body.checkedInPlaceId !== undefined) {

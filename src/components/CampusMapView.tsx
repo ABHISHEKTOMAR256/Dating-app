@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
@@ -9,9 +10,12 @@ import {
   Clock,
   Coffee,
   Compass,
+  Heart,
   Landmark,
+  LocateFixed,
   MapPin,
   Moon,
+  Navigation,
   Send,
   Sparkles,
   Sun,
@@ -94,7 +98,12 @@ export type OnlineCheckInUser = {
   firstName: string;
   age: number;
   course: string;
+  photoPath?: string;
   approxRegion?: string;
+  checkedInPlaceId?: string | null;
+  checkedInPlaceName?: string;
+  distanceMeters?: number;
+  distanceLabel?: string;
 };
 
 export function CampusMapView({
@@ -102,13 +111,19 @@ export function CampusMapView({
   places,
   initialPlaceId,
   onlineByPlace = {},
+  nearbyOnline = [],
+  viewerLocationShared = false,
   onCheckInChange,
 }: {
   campus: CampusConfig;
   places: CampusPlace[];
   initialPlaceId?: string | null;
   onlineByPlace?: Record<string, OnlineCheckInUser[]>;
-  onCheckInChange?: () => Promise<void> | void;
+  nearbyOnline?: OnlineCheckInUser[];
+  viewerLocationShared?: boolean;
+  onCheckInChange?: (
+    coords?: { lat: number; lng: number } | null
+  ) => Promise<void> | void;
 }) {
   const { apiFetch, session } = useAuth();
   const { resolvedTheme, mapTheme, setMapTheme } = useTheme();
@@ -151,8 +166,75 @@ export function CampusMapView({
   const [sendingToMatchId, setSendingToMatchId] = useState<string | null>(null);
   const [shareSuccess, setShareSuccess] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
+  const [myCoords, setMyCoords] = useState<{ lat: number; lng: number } | null>(
+    null
+  );
 
   const myCheckedInPlaceId = session?.profile?.checkedInPlaceId || null;
+
+  const handleToggleDeviceLocation = async () => {
+    setLocError(null);
+    if (myCoords || viewerLocationShared) {
+      setLocating(true);
+      try {
+        await apiFetch("/api/presence", {
+          method: "POST",
+          body: JSON.stringify({ shareLocation: false }),
+        });
+        setMyCoords(null);
+        if (onCheckInChange) await onCheckInChange(null);
+      } finally {
+        setLocating(false);
+      }
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocError("Location is unavailable on this browser.");
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const coords = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          };
+          const res = await apiFetch("/api/presence", {
+            method: "POST",
+            body: JSON.stringify({
+              onlineStatus: "online",
+              shareLocation: true,
+              location: coords,
+            }),
+          });
+          if (res.ok) {
+            setMyCoords(coords);
+            viewStateRef.current.center = [coords.lng, coords.lat];
+            mapRef.current?.flyTo({
+              center: [coords.lng, coords.lat],
+              zoom: 15.8,
+              speed: 1.1,
+            });
+            if (onCheckInChange) await onCheckInChange(coords);
+          }
+        } catch {
+          setLocError("Could not update your live distance.");
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => {
+        setLocating(false);
+        setLocError("Allow location permission in your browser to see distances.");
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  };
 
   const handleToggleCheckIn = async (placeId: string) => {
     setCheckingIn(true);
@@ -167,7 +249,7 @@ export function CampusMapView({
         ),
       });
       if (res.ok && onCheckInChange) {
-        await onCheckInChange();
+        await onCheckInChange(myCoords);
       }
     } finally {
       setCheckingIn(false);
@@ -317,6 +399,21 @@ export function CampusMapView({
       markersRef.current.push(marker);
     });
 
+    if (myCoords) {
+      const meEl = document.createElement("div");
+      meEl.title = "Your live device location";
+      meEl.style.width = "18px";
+      meEl.style.height = "18px";
+      meEl.style.borderRadius = "9999px";
+      meEl.style.background = "#10B981";
+      meEl.style.border = "3px solid #FFFFFF";
+      meEl.style.boxShadow = "0 0 0 6px rgba(16,185,129,0.28)";
+      const meMarker = new maplibregl.Marker({ element: meEl })
+        .setLngLat([myCoords.lng, myCoords.lat])
+        .addTo(map);
+      markersRef.current.push(meMarker);
+    }
+
     mapRef.current = map;
 
     return () => {
@@ -333,6 +430,7 @@ export function CampusMapView({
     filteredPlaces,
     selectedPlace?.id,
     onlineByPlace,
+    myCoords,
   ]);
 
   const handleSelectPlaceFromList = (place: CampusPlace) => {
@@ -398,24 +496,41 @@ export function CampusMapView({
 
   return (
     <div className="space-y-5">
-      {/* Header */}
+      {/* Dating App Header */}
       <div className="card-surface flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-soft-pink)] px-3 py-1 text-xs font-semibold text-[var(--accent-burgundy)]">
-            <MapPin className="h-3.5 w-3.5" />
-            MapLibre GL JS · Free Open Campus Map · {campus.shortName}
+            <Sparkles className="h-3.5 w-3.5" />
+            Live Campus Radar · {campus.shortName}
           </div>
           <h1 className="font-display mt-2 text-3xl font-semibold">
-            Safe Campus Meeting Map
+            Who&apos;s Nearby &amp; Date Spots
           </h1>
           <p className="text-xs text-[var(--text-secondary)]">
-            Public cafés, libraries, sports grounds, and date spots within{" "}
-            {campus.shortName}. No student locations or hostels are ever shown.
+            See online people near you with live mobile distance and top campus hangout spots.
           </p>
         </div>
 
-        {/* Auto-sync or independent map theme switcher */}
+        {/* Location sharing + map theme controls */}
         <div className="flex flex-wrap items-center gap-2 self-start">
+          <button
+            type="button"
+            disabled={locating}
+            onClick={handleToggleDeviceLocation}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+              myCoords || viewerLocationShared
+                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "romantic-gradient border-transparent text-white shadow-sm"
+            }`}
+          >
+            <LocateFixed className="h-3.5 w-3.5" />
+            {locating
+              ? "Locating..."
+              : myCoords || viewerLocationShared
+              ? "Live Distance On ✓"
+              : "Share Live Distance"}
+          </button>
+
           <button
             type="button"
             onClick={() => setSyncWithWebsiteTheme((v) => !v)}
@@ -463,6 +578,83 @@ export function CampusMapView({
         </div>
       </div>
 
+      {locError && (
+        <div className="rounded-2xl bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+          {locError}
+        </div>
+      )}
+
+      {/* Online & Nearby Live Distance Strip */}
+      <div className="card-surface rounded-3xl p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Online Now ({nearbyOnline.length})
+            </h2>
+          </div>
+          {!myCoords && !viewerLocationShared && (
+            <button
+              type="button"
+              onClick={handleToggleDeviceLocation}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-burgundy)] hover:underline"
+            >
+              <Navigation className="h-3 w-3" />
+              Enable location to see distances
+            </button>
+          )}
+        </div>
+
+        {nearbyOnline.length > 0 ? (
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {nearbyOnline.map((person) => (
+              <Link
+                key={person.uid}
+                href="/discover"
+                className="flex min-w-[205px] shrink-0 items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-2.5 transition hover:border-[var(--accent-burgundy)]"
+              >
+                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-[var(--bg-lavender)]">
+                  {person.photoPath ? (
+                    <img
+                      src={photoProxyUrl(person.photoPath)}
+                      alt={person.firstName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center font-display text-lg font-semibold text-[var(--accent-burgundy)]">
+                      {person.firstName[0]}
+                    </div>
+                  )}
+                  <span className="absolute right-0.5 bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                    {person.firstName}, {person.age}
+                  </p>
+                  <p className="truncate text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    {person.distanceLabel
+                      ? person.distanceLabel
+                      : person.checkedInPlaceName
+                      ? `At ${person.checkedInPlaceName}`
+                      : "Online on campus"}
+                  </p>
+                  <p className="truncate text-[10px] text-[var(--text-muted)]">
+                    {person.checkedInPlaceName && person.distanceLabel
+                      ? `At ${person.checkedInPlaceName}`
+                      : person.course}
+                  </p>
+                </div>
+                <Heart className="h-4 w-4 shrink-0 text-[var(--accent-burgundy)]" />
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--text-muted)]">
+            No one else is online right now. Tap Discover to browse all profiles!
+          </p>
+        )}
+      </div>
+
       {/* Category Filter Pills */}
       <div className="flex flex-wrap gap-2">
         <button
@@ -474,7 +666,7 @@ export function CampusMapView({
               : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
           }`}
         >
-          All Spots ({places.length})
+          All Vibes ({places.length})
         </button>
         {CAMPUS_PLACE_CATEGORIES.map((cat) => (
           <button
@@ -557,13 +749,18 @@ export function CampusMapView({
                 {selectedPlace.description}
               </p>
 
-              {/* Online opt-in check-ins at this public spot */}
+              {/* Online check-ins at this date spot */}
               <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
                     <Users className="h-3.5 w-3.5 text-emerald-500" />
-                    Online here ({(onlineByPlace[selectedPlace.id] || []).length})
+                    Who&apos;s Vibing Here ({(onlineByPlace[selectedPlace.id] || []).length})
                   </span>
+                  {selectedPlace.distanceLabel && (
+                    <span className="text-[11px] font-semibold text-[var(--accent-burgundy)]">
+                      {selectedPlace.distanceLabel}
+                    </span>
+                  )}
                 </div>
                 {(onlineByPlace[selectedPlace.id] || []).length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -574,13 +771,13 @@ export function CampusMapView({
                       >
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         {person.firstName}, {person.age}
-                        {person.approxRegion ? ` · ${person.approxRegion}` : ""}
+                        {person.distanceLabel ? ` · ${person.distanceLabel}` : ""}
                       </span>
                     ))}
                   </div>
                 ) : (
                   <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                    No one has checked in here yet.
+                    Quiet right now — drop a pin or invite your match!
                   </p>
                 )}
               </div>
@@ -600,8 +797,8 @@ export function CampusMapView({
                   {checkingIn
                     ? "Updating..."
                     : myCheckedInPlaceId === selectedPlace.id
-                    ? "Leave Spot"
-                    : "Check In Here (Online)"}
+                    ? "Checked In ✓ (Leave)"
+                    : "I'm Here Now"}
                 </button>
                 <button
                   type="button"
@@ -609,7 +806,7 @@ export function CampusMapView({
                   className="romantic-gradient inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
                 >
                   <Send className="h-4 w-4" />
-                  Propose Spot in Chat
+                  Ask Match Out Here
                 </button>
               </div>
             </div>
@@ -617,7 +814,7 @@ export function CampusMapView({
 
           <div className="card-surface flex-1 space-y-2 rounded-3xl p-4">
             <p className="px-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Curated Campus Locations
+              Top Date Spots
             </p>
             <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1">
               {filteredPlaces.map((place) => {
@@ -641,12 +838,19 @@ export function CampusMapView({
                         <p className="truncate text-sm font-semibold">
                           {place.name}
                         </p>
-                        {(onlineByPlace[place.id] || []).length > 0 && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            {(onlineByPlace[place.id] || []).length}
-                          </span>
-                        )}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {place.distanceLabel && (
+                            <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                              {place.distanceLabel}
+                            </span>
+                          )}
+                          {(onlineByPlace[place.id] || []).length > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              {(onlineByPlace[place.id] || []).length}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <p className="truncate text-xs text-[var(--text-muted)]">
                         {place.landmark || place.description}
