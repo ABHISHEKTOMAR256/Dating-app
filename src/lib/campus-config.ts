@@ -17,12 +17,16 @@ export interface CampusConfig {
 const DEFAULT_DOMAINS_STR =
   process.env.APPROVED_UNIVERSITY_DOMAINS ||
   process.env.NEXT_PUBLIC_APPROVED_UNIVERSITY_DOMAINS ||
-  "lpu.in,lpu.co.in";
+  "*";
 
 export function getApprovedDomains(): string[] {
   return DEFAULT_DOMAINS_STR.split(",")
     .map((d) => d.trim().toLowerCase())
     .filter(Boolean);
+}
+
+export function isAnyEmailAllowed(): boolean {
+  return getApprovedDomains().includes("*");
 }
 
 /**
@@ -63,21 +67,31 @@ export function extractEmailDomain(email: string): string {
   return parts.length === 2 ? parts[1] : "";
 }
 
+function isBasicValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim().toLowerCase());
+}
+
 export function isApprovedUniversityEmail(email: string): boolean {
-  const domain = extractEmailDomain(email);
-  if (!domain) return false;
+  if (!isBasicValidEmail(email)) return false;
   const approved = getApprovedDomains();
+  if (approved.includes("*")) return true;
+  const domain = extractEmailDomain(email);
   return approved.some(
     (allowed) => domain === allowed || domain.endsWith(`.${allowed}`)
   );
 }
 
 export function resolveCampusForEmail(email: string): CampusConfig | null {
+  if (!isBasicValidEmail(email)) return null;
   const domain = extractEmailDomain(email);
-  if (!domain) return null;
+  const approved = getApprovedDomains();
+  if (approved.includes("*")) {
+    return getDefaultCampus();
+  }
 
   for (const campus of CAMPUSES) {
     if (
+      campus.domains.includes("*") ||
       campus.domains.some(
         (allowed) => domain === allowed || domain.endsWith(`.${allowed}`)
       )

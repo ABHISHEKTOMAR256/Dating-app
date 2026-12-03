@@ -16,6 +16,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   getApprovedDomains,
   isAdult18Plus,
+  isAnyEmailAllowed,
   isApprovedUniversityEmail,
 } from "@/lib/campus-config";
 import { getFirebaseAuth } from "@/lib/firebase/client";
@@ -31,6 +32,7 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
 
   const domains = getApprovedDomains();
+  const anyEmail = isAnyEmailAllowed();
 
   const validatePreSubmit = (targetEmail?: string) => {
     if (!agreedLegal) {
@@ -161,14 +163,20 @@ export default function RegisterPage() {
           </div>
 
           <h1 className="font-display mt-5 text-4xl font-semibold">
-            Verify your campus
+            {anyEmail ? "Create your account" : "Verify your campus"}
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Exclusive to verified university students aged 18+. Approved
-            domains:{" "}
-            <span className="font-semibold">
-              {domains.map((d) => `@${d}`).join(", ")}
-            </span>
+            {anyEmail ? (
+              "Join with any valid email address (18+ required)."
+            ) : (
+              <>
+                Exclusive to verified university students aged 18+. Approved
+                domains:{" "}
+                <span className="font-semibold">
+                  {domains.map((d) => `@${d}`).join(", ")}
+                </span>
+              </>
+            )}
           </p>
 
           <form onSubmit={handleRegister} className="mt-6 space-y-4">
@@ -190,7 +198,7 @@ export default function RegisterPage() {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                University Email
+                Email Address
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[var(--text-muted)]" />
@@ -199,7 +207,11 @@ export default function RegisterPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={`yourname@${domains[0] || "lpu.in"}`}
+                  placeholder={
+                    anyEmail
+                      ? "you@example.com"
+                      : `yourname@${domains[0] || "lpu.in"}`
+                  }
                   className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] py-3 pl-10 pr-4 text-sm focus:border-[var(--accent-burgundy)] focus:outline-none"
                 />
               </div>
@@ -261,7 +273,7 @@ export default function RegisterPage() {
               disabled={loading}
               className="romantic-gradient w-full rounded-2xl py-3.5 text-sm font-semibold text-white shadow-md transition hover:opacity-95 disabled:opacity-50"
             >
-              {loading ? "Creating account..." : "Register with University Email"}
+              {loading ? "Creating account..." : "Create Account"}
             </button>
           </form>
 
@@ -279,7 +291,7 @@ export default function RegisterPage() {
             onClick={handleGoogleRegister}
             className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-3 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-lavender)]/35 disabled:opacity-50"
           >
-            Sign up with University Google Account
+            Sign up with Google
           </button>
 
           <p className="mt-6 text-center text-xs text-[var(--text-secondary)]">

@@ -44,12 +44,12 @@ env:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_APPROVED_UNIVERSITY_DOMAINS
-    value: "lpu.in,lpu.co.in"
+    value: "*"
     availability:
       - BUILD
       - RUNTIME
   - variable: APPROVED_UNIVERSITY_DOMAINS
-    value: "lpu.in,lpu.co.in"
+    value: "*"
     availability:
       - RUNTIME
   - variable: NEXT_PUBLIC_DEFAULT_CAMPUS_ID

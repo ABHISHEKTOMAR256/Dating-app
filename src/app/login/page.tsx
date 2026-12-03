@@ -12,7 +12,11 @@ import {
 import { ArrowLeft, Heart, Lock, Mail } from "lucide-react";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
 import { useAuth } from "@/context/AuthContext";
-import { getApprovedDomains, isApprovedUniversityEmail } from "@/lib/campus-config";
+import {
+  getApprovedDomains,
+  isAnyEmailAllowed,
+  isApprovedUniversityEmail,
+} from "@/lib/campus-config";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 
 export default function LoginPage() {
@@ -141,13 +145,15 @@ export default function LoginPage() {
             Welcome back
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Sign in with your verified university account.
+            {isAnyEmailAllowed()
+              ? "Sign in to your account."
+              : "Sign in with your verified university account."}
           </p>
 
           <form onSubmit={handleEmailLogin} className="mt-6 space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                University Email
+                Email Address
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[var(--text-muted)]" />
@@ -156,7 +162,11 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={`student@${getApprovedDomains()[0] || "lpu.in"}`}
+                  placeholder={
+                    isAnyEmailAllowed()
+                      ? "you@example.com"
+                      : `student@${getApprovedDomains()[0] || "lpu.in"}`
+                  }
                   className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] py-3 pl-10 pr-4 text-sm focus:border-[var(--accent-burgundy)] focus:outline-none"
                 />
               </div>
@@ -216,7 +226,7 @@ export default function LoginPage() {
             onClick={handleGoogleSignIn}
             className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-3 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-lavender)]/35 disabled:opacity-50"
           >
-            Continue with University Google Account
+            Continue with Google
           </button>
 
           <p className="mt-6 text-center text-xs text-[var(--text-secondary)]">

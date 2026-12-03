@@ -14,12 +14,17 @@ import {
 } from "lucide-react";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
 import { useAuth } from "@/context/AuthContext";
-import { getApprovedDomains, getDefaultCampus } from "@/lib/campus-config";
+import {
+  getApprovedDomains,
+  getDefaultCampus,
+  isAnyEmailAllowed,
+} from "@/lib/campus-config";
 
 export default function LandingPage() {
   const { firebaseUser, session } = useAuth();
   const campus = getDefaultCampus();
   const approvedDomains = getApprovedDomains();
+  const anyEmail = isAnyEmailAllowed();
 
   const primaryCtaHref = firebaseUser
     ? session?.onboardingComplete
@@ -109,23 +114,29 @@ export default function LandingPage() {
                 href={primaryCtaHref}
                 className="romantic-gradient inline-flex items-center gap-2 rounded-2xl px-7 py-4 text-sm font-semibold text-white shadow-lg transition hover:opacity-95"
               >
-                {firebaseUser ? "Continue to VelvetCampus" : "Verify University Email"}
+                {firebaseUser ? "Continue to VelvetCampus" : "Get Started"}
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/login"
                 className="inline-flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-4 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-lavender)]/35"
               >
-                Existing Student Sign In
+                Sign In
               </Link>
             </div>
 
             <p className="mt-5 text-xs text-[var(--text-muted)]">
-              Approved student domains:{" "}
-              <span className="font-semibold text-[var(--text-secondary)]">
-                {approvedDomains.map((d) => `@${d}`).join(", ")}
-              </span>
-              . Inclusive of straight and all LGBTQIA+ identities.
+              {anyEmail ? (
+                "Open with any valid email address. Inclusive of straight and all LGBTQIA+ identities."
+              ) : (
+                <>
+                  Approved student domains:{" "}
+                  <span className="font-semibold text-[var(--text-secondary)]">
+                    {approvedDomains.map((d) => `@${d}`).join(", ")}
+                  </span>
+                  . Inclusive of straight and all LGBTQIA+ identities.
+                </>
+              )}
             </p>
           </motion.div>
 

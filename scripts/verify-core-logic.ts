@@ -24,12 +24,14 @@ import { toDiscoverableProfile } from "../src/lib/server/sanitize.ts";
 import type { PublicProfile, UserPreferences } from "../src/lib/types.ts";
 
 function runTests() {
-  // 1. Campus domain eligibility & isolation
+  // 1. Campus domain eligibility & isolation (any valid email when "*" is configured)
   assert.equal(isApprovedUniversityEmail("student@lpu.in"), true);
   assert.equal(isApprovedUniversityEmail("student@lpu.co.in"), true);
-  assert.equal(isApprovedUniversityEmail("student@gmail.com"), false);
-  assert.equal(isApprovedUniversityEmail("fake@notlpu.in"), false);
+  assert.equal(isApprovedUniversityEmail("student@gmail.com"), true);
+  assert.equal(isApprovedUniversityEmail("user@outlook.com"), true);
+  assert.equal(isApprovedUniversityEmail("not-an-email"), false);
   assert.equal(resolveCampusForEmail("student@lpu.in")?.id, "lpu-punjab");
+  assert.equal(resolveCampusForEmail("user@yahoo.com")?.id, "lpu-punjab");
 
   // 2. 18+ age validation
   assert.equal(isAdult18Plus("2004-01-15"), true);
