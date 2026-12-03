@@ -8,8 +8,94 @@ import {
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
-import { isBlockedBetween } from "@/lib/server/match-helpers";
+import { isBlockedBetween, toMillis } from "@/lib/server/match-helpers";
 import type { MessageReplyPreview, SharedPlacePayload } from "@/lib/types";
+
+export async function GET(req: Request) {
+  try {
+    const auth = await verifyStudentRequest(req);
+    const db = getAdminDb();
+    const url = new URL(req.url);
+    const conversationId = (url.searchParams.get("conversationId") || "").trim();
+
+    if (!conversationId) {
+      const convSnap = await db
+        .collection("conversations")
+        .where("participants", "array-contains", auth.uid)
+        .get();
+
+      const conversations = convSnap.docs
+        .filter((doc) => doc.data()?.active === true)
+        .sort(
+          (a, b) => toMillis(b.data()?.updatedAt) - toMillis(a.data()?.updatedAt)
+        )
+        .map((doc) => {
+          const d = doc.data();
+          return {
+            id: doc.id,
+            matchId: String(d.matchId || doc.id),
+            participants: d.participants as [string, string],
+            campusId: String(d.campusId || ""),
+            channel: d.channel || "primary",
+            active: Boolean(d.active),
+            aliases: d.aliases || {},
+            identityRevealedBy: d.identityRevealedBy || [],
+            lastMessageText: d.lastMessageText || "",
+            lastMessageSenderId: d.lastMessageSenderId || "",
+            lastMessageAt: d.lastMessageAt?.toDate?.()?.toISOString?.() || "",
+            unreadCounts: d.unreadCounts || {},
+            typing: d.typing || {},
+            lastReadAt: d.lastReadAt || {},
+            updatedAt: d.updatedAt?.toDate?.()?.toISOString?.() || "",
+          };
+        });
+
+      return NextResponse.json({ conversations });
+    }
+
+    const convSnap = await db.collection("conversations").doc(conversationId).get();
+    if (!convSnap.exists) {
+      throw new ApiAuthError("Conversation not found.", 404, "NOT_FOUND");
+    }
+    const participants = (convSnap.data()?.participants || []) as string[];
+    if (!participants.includes(auth.uid)) {
+      throw new ApiAuthError("Access denied.", 403, "FORBIDDEN");
+    }
+
+    const msgSnap = await db
+      .collection("messages")
+      .where("conversationId", "==", conversationId)
+      .get();
+
+    const messages = msgSnap.docs
+      .sort(
+        (a, b) => toMillis(a.data()?.createdAt) - toMillis(b.data()?.createdAt)
+      )
+      .map((doc) => {
+        const d = doc.data();
+        return {
+          id: doc.id,
+          conversationId: d.conversationId,
+          participants: d.participants,
+          senderId: d.senderId,
+          type: d.type || "text",
+          text: d.text || "",
+          mediaPath: d.mediaPath,
+          memeId: d.memeId,
+          placePayload: d.placePayload,
+          replyTo: d.replyTo,
+          reactions: d.reactions || {},
+          deleted: Boolean(d.deleted),
+          readBy: d.readBy || [],
+          createdAt: d.createdAt?.toDate?.()?.toISOString?.() || "",
+        };
+      });
+
+    return NextResponse.json({ messages });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
 
 export async function POST(req: Request) {
   try {

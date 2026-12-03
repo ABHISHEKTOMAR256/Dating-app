@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import {
   collection,
   onSnapshot,
-  orderBy,
   query,
   where,
 } from "firebase/firestore";
@@ -128,87 +127,151 @@ function MessagesContent() {
     };
   }, [session?.onboardingComplete, apiFetch]);
 
+  const toTimeMs = (val: unknown): number => {
+    if (!val) return 0;
+    if (typeof val === "object" && val !== null && "toMillis" in val) {
+      const fn = (val as { toMillis?: () => number }).toMillis;
+      if (typeof fn === "function") return fn.call(val);
+    }
+    if (typeof val === "string" || typeof val === "number") {
+      const ms = new Date(val).getTime();
+      return Number.isNaN(ms) ? 0 : ms;
+    }
+    return 0;
+  };
+
   useEffect(() => {
     if (!firebaseUser || !session?.onboardingComplete) return;
+    let cancelled = false;
     const db = getFirebaseDb();
     const q = query(
       collection(db, "conversations"),
-      where("participants", "array-contains", firebaseUser.uid),
-      where("active", "==", true),
-      orderBy("updatedAt", "desc")
+      where("participants", "array-contains", firebaseUser.uid)
     );
+
+    const loadConvsFallback = () => {
+      apiFetch("/api/messages")
+        .then((r) => r.json())
+        .then((d) => {
+          if (!cancelled && Array.isArray(d.conversations)) {
+            setConversations(d.conversations);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setLoadingConvs(false);
+        });
+    };
+
+    loadConvsFallback();
 
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const list = snap.docs.map((doc) => {
-          const d = doc.data();
-          return {
-            id: doc.id,
-            matchId: String(d.matchId || doc.id),
-            participants: d.participants as [string, string],
-            campusId: String(d.campusId || ""),
-            channel: (d.channel as ConversationChannel) || "primary",
-            active: Boolean(d.active),
-            aliases: d.aliases || {},
-            identityRevealedBy: d.identityRevealedBy || [],
-            lastMessageText: d.lastMessageText || "",
-            lastMessageSenderId: d.lastMessageSenderId || "",
-            lastMessageAt: d.lastMessageAt,
-            unreadCounts: d.unreadCounts || {},
-            typing: d.typing || {},
-            lastReadAt: d.lastReadAt || {},
-            updatedAt: d.updatedAt,
-          } as ConversationRecord;
-        });
+        const list = snap.docs
+          .filter((doc) => doc.data()?.active === true)
+          .sort(
+            (a, b) => toTimeMs(b.data()?.updatedAt) - toTimeMs(a.data()?.updatedAt)
+          )
+          .map((doc) => {
+            const d = doc.data();
+            return {
+              id: doc.id,
+              matchId: String(d.matchId || doc.id),
+              participants: d.participants as [string, string],
+              campusId: String(d.campusId || ""),
+              channel: (d.channel as ConversationChannel) || "primary",
+              active: Boolean(d.active),
+              aliases: d.aliases || {},
+              identityRevealedBy: d.identityRevealedBy || [],
+              lastMessageText: d.lastMessageText || "",
+              lastMessageSenderId: d.lastMessageSenderId || "",
+              lastMessageAt: d.lastMessageAt,
+              unreadCounts: d.unreadCounts || {},
+              typing: d.typing || {},
+              lastReadAt: d.lastReadAt || {},
+              updatedAt: d.updatedAt,
+            } as ConversationRecord;
+          });
         setConversations(list);
         setLoadingConvs(false);
       },
-      () => setLoadingConvs(false)
+      () => {
+        loadConvsFallback();
+      }
     );
 
-    return () => unsub();
-  }, [firebaseUser, session?.onboardingComplete]);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [firebaseUser, session?.onboardingComplete, apiFetch]);
 
   useEffect(() => {
     if (!firebaseUser || !activeConvId) return;
+    let cancelled = false;
     const db = getFirebaseDb();
     const q = query(
       collection(db, "messages"),
-      where("participants", "array-contains", firebaseUser.uid),
-      where("conversationId", "==", activeConvId),
-      orderBy("createdAt", "asc")
+      where("participants", "array-contains", firebaseUser.uid)
     );
 
-    const unsub = onSnapshot(q, (snap) => {
-      const list = snap.docs.map((doc) => {
-        const d = doc.data();
-        return {
-          id: doc.id,
-          conversationId: d.conversationId,
-          participants: d.participants,
-          senderId: d.senderId,
-          type: d.type || "text",
-          text: d.text || "",
-          mediaPath: d.mediaPath,
-          memeId: d.memeId,
-          placePayload: d.placePayload,
-          replyTo: d.replyTo,
-          reactions: d.reactions || {},
-          deleted: Boolean(d.deleted),
-          readBy: d.readBy || [],
-          createdAt: d.createdAt,
-        } as MessageRecord;
-      });
-      setMessages(list);
+    const loadMessagesFallback = () => {
+      apiFetch(`/api/messages?conversationId=${encodeURIComponent(activeConvId)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (!cancelled && Array.isArray(d.messages)) {
+            setMessages(d.messages);
+          }
+        })
+        .catch(() => {});
+    };
 
-      void apiFetch("/api/messages", {
-        method: "PATCH",
-        body: JSON.stringify({ conversationId: activeConvId, markRead: true }),
-      }).catch(() => {});
-    });
+    loadMessagesFallback();
 
-    return () => unsub();
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .filter((doc) => doc.data()?.conversationId === activeConvId)
+          .sort(
+            (a, b) => toTimeMs(a.data()?.createdAt) - toTimeMs(b.data()?.createdAt)
+          )
+          .map((doc) => {
+            const d = doc.data();
+            return {
+              id: doc.id,
+              conversationId: d.conversationId,
+              participants: d.participants,
+              senderId: d.senderId,
+              type: d.type || "text",
+              text: d.text || "",
+              mediaPath: d.mediaPath,
+              memeId: d.memeId,
+              placePayload: d.placePayload,
+              replyTo: d.replyTo,
+              reactions: d.reactions || {},
+              deleted: Boolean(d.deleted),
+              readBy: d.readBy || [],
+              createdAt: d.createdAt,
+            } as MessageRecord;
+          });
+        setMessages(list);
+
+        void apiFetch("/api/messages", {
+          method: "PATCH",
+          body: JSON.stringify({ conversationId: activeConvId, markRead: true }),
+        }).catch(() => {});
+      },
+      () => {
+        loadMessagesFallback();
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, [firebaseUser, activeConvId, apiFetch]);
 
   const visibleMessages = activeConvId ? messages : [];
@@ -285,7 +348,7 @@ function MessagesContent() {
     setReplyTo(null);
     setEmojiOpen(false);
     try {
-      await apiFetch("/api/messages", {
+      const res = await apiFetch("/api/messages", {
         method: "POST",
         body: JSON.stringify({
           conversationId: activeConvId,
@@ -294,6 +357,14 @@ function MessagesContent() {
           ...(replyPayload ? { replyTo: replyPayload } : {}),
         }),
       });
+      if (res.ok) {
+        apiFetch(`/api/messages?conversationId=${encodeURIComponent(activeConvId)}`)
+          .then((r) => r.json())
+          .then((d) => {
+            if (Array.isArray(d.messages)) setMessages(d.messages);
+          })
+          .catch(() => {});
+      }
     } finally {
       setSending(false);
     }

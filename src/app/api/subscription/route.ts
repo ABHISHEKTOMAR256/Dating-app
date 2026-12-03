@@ -8,6 +8,7 @@ import {
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
+import { toMillis } from "@/lib/server/match-helpers";
 import { getEffectiveSubscription } from "@/lib/server/subscription";
 
 function getRazorpayClient() {
@@ -29,12 +30,15 @@ export async function GET(req: Request) {
       db
         .collection("payments")
         .where("uid", "==", auth.uid)
-        .orderBy("createdAt", "desc")
-        .limit(20)
         .get(),
     ]);
 
-    const receipts = paymentsSnap.docs.map((doc) => {
+    const receipts = paymentsSnap.docs
+      .sort(
+        (a, b) => toMillis(b.data()?.createdAt) - toMillis(a.data()?.createdAt)
+      )
+      .slice(0, 20)
+      .map((doc) => {
       const d = doc.data();
       return {
         ...d,

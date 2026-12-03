@@ -11,6 +11,7 @@ import {
   deterministicPairId,
   getBlockedUidSet,
   isBlockedBetween,
+  toMillis,
 } from "@/lib/server/match-helpers";
 import { isMutualCandidate } from "@/lib/server/matching";
 import { toAliasProfile, toDiscoverableProfile } from "@/lib/server/sanitize";
@@ -25,14 +26,16 @@ export async function GET(req: Request) {
       db
         .collection("messageRequests")
         .where("toUid", "==", auth.uid)
-        .where("status", "==", "pending")
-        .orderBy("createdAt", "desc")
-        .limit(40)
         .get(),
       getBlockedUidSet(auth.uid),
     ]);
 
     const requests = incomingSnap.docs
+      .filter((doc) => doc.data()?.status === "pending")
+      .sort(
+        (a, b) => toMillis(b.data()?.createdAt) - toMillis(a.data()?.createdAt)
+      )
+      .slice(0, 40)
       .map((doc) => {
         const d = doc.data();
         return {

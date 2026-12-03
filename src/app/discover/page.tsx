@@ -159,6 +159,7 @@ export default function DiscoverPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not send like.");
+      const likedName = currentProfile?.firstName || "this student";
       removeCurrentFromQueue();
 
       if (data.matched) {
@@ -168,6 +169,16 @@ export default function DiscoverPage() {
           memeHeadline: data.memeMatchHeadline,
           memeTag: data.memeIllustrationTag,
         });
+      } else {
+        const kindLabel =
+          payload.likeKind === "crush"
+            ? "Crush"
+            : payload.likeKind === "super_like"
+            ? "Super Like"
+            : "Like";
+        setNotice(
+          `${kindLabel} sent to ${likedName}! You'll match and unlock chat as soon as they like back.`
+        );
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to send like.");

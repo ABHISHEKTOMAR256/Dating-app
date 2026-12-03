@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { handleApiError, verifyStudentRequest } from "@/lib/server/auth";
+import { toMillis } from "@/lib/server/match-helpers";
 
 export async function GET(req: Request) {
   try {
@@ -14,15 +15,11 @@ export async function GET(req: Request) {
       db
         .collection("notifications")
         .where("uid", "==", auth.uid)
-        .orderBy("createdAt", "desc")
-        .limit(30)
         .get(),
       db.collection("preferences").doc(auth.uid).get(),
       db
         .collection("securityEvents")
         .where("uid", "==", auth.uid)
-        .orderBy("createdAt", "desc")
-        .limit(10)
         .get(),
     ]);
 
@@ -30,7 +27,12 @@ export async function GET(req: Request) {
       prefsSnap.data()?.lockScreenPersonalizedPreview
     );
 
-    const notifications = notifSnap.docs.map((doc) => {
+    const notifications = notifSnap.docs
+      .sort(
+        (a, b) => toMillis(b.data()?.createdAt) - toMillis(a.data()?.createdAt)
+      )
+      .slice(0, 30)
+      .map((doc) => {
       const d = doc.data();
       return {
         id: doc.id,
@@ -48,7 +50,12 @@ export async function GET(req: Request) {
       };
     });
 
-    const securityEvents = secSnap.docs.map((doc) => {
+    const securityEvents = secSnap.docs
+      .sort(
+        (a, b) => toMillis(b.data()?.createdAt) - toMillis(a.data()?.createdAt)
+      )
+      .slice(0, 10)
+      .map((doc) => {
       const d = doc.data();
       return {
         id: doc.id,
@@ -92,11 +99,16 @@ export async function PATCH(req: Request) {
       const snap = await db
         .collection("notifications")
         .where("uid", "==", auth.uid)
-        .where("read", "==", false)
         .get();
-      if (!snap.empty) {
-        const batch = db.batch();
-        snap.forEach((doc) => batch.update(doc.ref, { read: true }));
+      const batch = db.batch();
+      let updates = 0;
+      snap.forEach((doc) => {
+        if (doc.data()?.read === false) {
+          batch.update(doc.ref, { read: true });
+          updates++;
+        }
+      });
+      if (updates > 0) {
         await batch.commit();
       }
     }

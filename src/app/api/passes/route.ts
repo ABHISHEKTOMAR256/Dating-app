@@ -7,6 +7,7 @@ import {
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
+import { toMillis } from "@/lib/server/match-helpers";
 import { getEffectiveSubscription } from "@/lib/server/subscription";
 
 export async function POST(req: Request) {
@@ -66,15 +67,15 @@ export async function DELETE(req: Request) {
     const snap = await db
       .collection("passes")
       .where("fromUid", "==", auth.uid)
-      .orderBy("createdAt", "desc")
-      .limit(1)
       .get();
 
     if (snap.empty) {
       return NextResponse.json({ ok: true, cleared: 0 });
     }
 
-    const doc = snap.docs[0];
+    const doc = [...snap.docs].sort(
+      (a, b) => toMillis(b.data()?.createdAt) - toMillis(a.data()?.createdAt)
+    )[0];
     const restoredUid = doc.data()?.toUid;
     await doc.ref.delete();
 

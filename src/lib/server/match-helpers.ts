@@ -8,6 +8,19 @@ export function deterministicPairId(uidA: string, uidB: string): string {
   return [uidA, uidB].sort().join("__");
 }
 
+export function toMillis(value: unknown): number {
+  if (!value) return 0;
+  if (typeof value === "object" && value !== null && "toDate" in value) {
+    const fn = (value as { toDate?: () => Date }).toDate;
+    if (typeof fn === "function") return fn.call(value).getTime();
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    const ms = new Date(value).getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  return 0;
+}
+
 export async function isBlockedBetween(
   uidA: string,
   uidB: string

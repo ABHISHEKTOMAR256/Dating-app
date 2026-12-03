@@ -43,7 +43,6 @@ export async function GET(req: Request) {
       db
         .collection("matches")
         .where("users", "array-contains", auth.uid)
-        .where("active", "==", true)
         .get(),
       db
         .collection("profiles")
@@ -97,6 +96,7 @@ export async function GET(req: Request) {
     });
 
     matchesSnap.forEach((doc) => {
+      if (doc.data()?.active !== true) return;
       const users = (doc.data()?.users || []) as string[];
       users.forEach((u) => {
         if (u !== auth.uid) excluded.add(u);
@@ -221,16 +221,19 @@ export async function GET(req: Request) {
     if (boostedUids.length > 0) {
       db.collection("profileBoosts")
         .where("uid", "in", boostedUids.slice(0, 10))
-        .where("active", "==", true)
         .get()
         .then((snap) => {
           const batch = db.batch();
+          let updates = 0;
           snap.forEach((doc) => {
-            batch.update(doc.ref, {
-              impressions: FieldValue.increment(1),
-            });
+            if (doc.data()?.active === true) {
+              batch.update(doc.ref, {
+                impressions: FieldValue.increment(1),
+              });
+              updates++;
+            }
           });
-          if (!snap.empty) return batch.commit();
+          if (updates > 0) return batch.commit();
         })
         .catch(() => {});
     }

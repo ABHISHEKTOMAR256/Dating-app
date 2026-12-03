@@ -7,6 +7,7 @@ import {
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
+import { toMillis } from "@/lib/server/match-helpers";
 import { getEffectiveSubscription } from "@/lib/server/subscription";
 
 export async function GET(req: Request) {
@@ -19,13 +20,16 @@ export async function GET(req: Request) {
       db
         .collection("profileBoosts")
         .where("uid", "==", auth.uid)
-        .orderBy("startedAt", "desc")
-        .limit(15)
         .get(),
     ]);
 
     const nowMs = Date.now();
-    const history = boostsSnap.docs.map((doc) => {
+    const history = boostsSnap.docs
+      .sort(
+        (a, b) => toMillis(b.data()?.startedAt) - toMillis(a.data()?.startedAt)
+      )
+      .slice(0, 15)
+      .map((doc) => {
       const d = doc.data();
       const expiresAtMs = d.expiresAt ? new Date(d.expiresAt).getTime() : 0;
       const active = Boolean(d.active && expiresAtMs > nowMs);

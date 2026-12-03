@@ -15,6 +15,7 @@ import {
   getBlockedUidSet,
   getSharedMemeContext,
   isBlockedBetween,
+  toMillis,
 } from "@/lib/server/match-helpers";
 import { toDiscoverableProfile } from "@/lib/server/sanitize";
 import { getEffectiveSubscription } from "@/lib/server/subscription";
@@ -35,15 +36,17 @@ export async function GET(req: Request) {
       db
         .collection("likes")
         .where("toUid", "==", auth.uid)
-        .where("status", "==", "pending")
-        .orderBy("createdAt", "desc")
-        .limit(50)
         .get(),
       getBlockedUidSet(auth.uid),
       getEffectiveSubscription(auth.uid, auth.email),
     ]);
 
     const pendingLikes = likesSnap.docs
+      .filter((doc) => doc.data()?.status === "pending")
+      .sort(
+        (a, b) => toMillis(b.data()?.createdAt) - toMillis(a.data()?.createdAt)
+      )
+      .slice(0, 50)
       .map((doc) => {
         const data = doc.data();
         return {
@@ -337,14 +340,17 @@ export async function POST(req: Request) {
     ) {
       db.collection("profileBoosts")
         .where("uid", "==", toUid)
-        .where("active", "==", true)
         .get()
         .then((snap) => {
           const batch = db.batch();
-          snap.forEach((doc) =>
-            batch.update(doc.ref, { likesGenerated: FieldValue.increment(1) })
-          );
-          if (!snap.empty) return batch.commit();
+          let updates = 0;
+          snap.forEach((doc) => {
+            if (doc.data()?.active === true) {
+              batch.update(doc.ref, { likesGenerated: FieldValue.increment(1) });
+              updates++;
+            }
+          });
+          if (updates > 0) return batch.commit();
         })
         .catch(() => {});
     }

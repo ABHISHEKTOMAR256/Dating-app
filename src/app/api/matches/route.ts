@@ -4,6 +4,7 @@ import { handleApiError, verifyStudentRequest } from "@/lib/server/auth";
 import {
   getBlockedUidSet,
   getSanitizedProfileMap,
+  toMillis,
 } from "@/lib/server/match-helpers";
 import type { MatchRecord } from "@/lib/types";
 
@@ -16,13 +17,15 @@ export async function GET(req: Request) {
       db
         .collection("matches")
         .where("users", "array-contains", auth.uid)
-        .where("active", "==", true)
-        .orderBy("updatedAt", "desc")
         .get(),
       getBlockedUidSet(auth.uid),
     ]);
 
     const rawMatches = matchesSnap.docs
+      .filter((doc) => doc.data()?.active === true)
+      .sort(
+        (a, b) => toMillis(b.data()?.updatedAt) - toMillis(a.data()?.updatedAt)
+      )
       .map((doc) => {
         const d = doc.data();
         return {

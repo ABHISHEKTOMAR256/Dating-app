@@ -120,6 +120,71 @@ export function HingeProfileCard({
   const prompts = profile.prompts || [];
   const remainingPhotos = photos.slice(3);
 
+  const actionBarButtons = interactive ? (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onSkip?.(profile.uid)}
+        title="Skip Profile"
+        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-lavender)]/40 disabled:opacity-50"
+      >
+        <X className="h-4 w-4" />
+        Skip
+      </button>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          setLikeDraft({
+            targetType: "profile",
+            likeKind: "super_like",
+            label: `Super Like ${profile.firstName}`,
+          })
+        }
+        title="Super Like"
+        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-lavender)]/60 px-3.5 py-3 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50"
+      >
+        <Star className="h-4 w-4" />
+        Super
+      </button>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          setLikeDraft({
+            targetType: "profile",
+            likeKind: "crush",
+            label: `Send a Crush to ${profile.firstName}`,
+          })
+        }
+        title="Send Crush"
+        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-soft-pink)]/70 px-3.5 py-3 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50"
+      >
+        <Flame className="h-4 w-4" />
+        Crush
+      </button>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          setLikeDraft({
+            targetType: "profile",
+            likeKind: "like",
+            label: `Like ${profile.firstName}`,
+          })
+        }
+        className="romantic-gradient inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-5 py-3 text-xs font-semibold text-white shadow-md transition hover:opacity-95 disabled:opacity-50"
+      >
+        <Heart className="h-4 w-4 fill-current" />
+        Like
+      </button>
+    </>
+  ) : null;
+
   return (
     <>
       <motion.article
@@ -262,6 +327,13 @@ export function HingeProfileCard({
                 })
               }
             />
+          )}
+
+          {/* Primary Action Bar directly below profile photo */}
+          {actionBarButtons && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3">
+              {actionBarButtons}
+            </div>
           )}
 
           {/* Bio, Personality, Love Languages & Interests */}
@@ -510,68 +582,9 @@ export function HingeProfileCard({
         </div>
 
         {/* Bottom Action Bar: Skip, Super Like, Crush, Like */}
-        {interactive && (
+        {actionBarButtons && (
           <div className="sticky bottom-2 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 py-3.5 backdrop-blur-md sm:px-6">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onSkip?.(profile.uid)}
-              title="Skip Profile"
-              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-lavender)]/40 disabled:opacity-50"
-            >
-              <X className="h-4 w-4" />
-              Skip
-            </button>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                setLikeDraft({
-                  targetType: "profile",
-                  likeKind: "super_like",
-                  label: `Super Like ${profile.firstName}`,
-                })
-              }
-              title="Super Like"
-              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-lavender)]/60 px-3.5 py-3 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50"
-            >
-              <Star className="h-4 w-4" />
-              Super
-            </button>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                setLikeDraft({
-                  targetType: "profile",
-                  likeKind: "crush",
-                  label: `Send a Crush to ${profile.firstName}`,
-                })
-              }
-              title="Send Crush"
-              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-soft-pink)]/70 px-3.5 py-3 text-xs font-semibold text-[var(--accent-burgundy)] transition hover:opacity-90 disabled:opacity-50"
-            >
-              <Flame className="h-4 w-4" />
-              Crush
-            </button>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                setLikeDraft({
-                  targetType: "profile",
-                  likeKind: "like",
-                  label: `Like ${profile.firstName}`,
-                })
-              }
-              className="romantic-gradient inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-5 py-3 text-xs font-semibold text-white shadow-md transition hover:opacity-95 disabled:opacity-50"
-            >
-              <Heart className="h-4 w-4 fill-current" />
-              Like
-            </button>
+            {actionBarButtons}
           </div>
         )}
       </motion.article>

@@ -7,6 +7,7 @@ import {
   handleApiError,
   verifyStudentRequest,
 } from "@/lib/server/auth";
+import { toMillis } from "@/lib/server/match-helpers";
 
 export async function POST(req: Request) {
   try {
@@ -67,11 +68,12 @@ export async function POST(req: Request) {
         const latestSec = await db
           .collection("securityEvents")
           .where("uid", "==", auth.uid)
-          .orderBy("createdAt", "desc")
-          .limit(1)
           .get();
         if (!latestSec.empty) {
-          const d = latestSec.docs[0].data();
+          const newest = [...latestSec.docs].sort(
+            (a, b) => toMillis(b.data()?.createdAt) - toMillis(a.data()?.createdAt)
+          )[0];
+          const d = newest.data();
           const region = [d.region, d.country].filter(Boolean).join(", ");
           updates.approxRegion = region || "Campus Region";
         } else {
