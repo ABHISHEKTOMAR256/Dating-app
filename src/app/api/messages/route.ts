@@ -11,6 +11,36 @@ import {
 import { isBlockedBetween, toMillis } from "@/lib/server/match-helpers";
 import type { MessageReplyPreview, SharedPlacePayload } from "@/lib/types";
 
+async function markUnreadMessagesInConversation(
+  db: FirebaseFirestore.Firestore,
+  conversationId: string,
+  readerUid: string
+) {
+  const prefsSnap = await db.collection("preferences").doc(readerUid).get();
+  const allowReadReceipts = prefsSnap.data()?.showReadReceipts !== false;
+  if (!allowReadReceipts) return;
+
+  const unreadMsgs = await db
+    .collection("messages")
+    .where("conversationId", "==", conversationId)
+    .get();
+
+  const unreadDocs = unreadMsgs.docs.filter((doc) => {
+    const readBy = (doc.data()?.readBy || []) as string[];
+    return !readBy.includes(readerUid);
+  });
+
+  for (let i = 0; i < unreadDocs.length; i += 400) {
+    const batch = db.batch();
+    unreadDocs.slice(i, i + 400).forEach((doc) => {
+      batch.update(doc.ref, {
+        readBy: FieldValue.arrayUnion(readerUid),
+      });
+    });
+    await batch.commit();
+  }
+}
+
 export async function GET(req: Request) {
   try {
     const auth = await verifyStudentRequest(req);
@@ -244,6 +274,10 @@ export async function POST(req: Request) {
       });
     });
 
+    await markUnreadMessagesInConversation(db, conversationId, auth.uid).catch(
+      () => {}
+    );
+
     return NextResponse.json({ ok: true, messageId: msgRef.id });
   } catch (err) {
     return handleApiError(err);
@@ -353,33 +387,9 @@ export async function PATCH(req: Request) {
     }
 
     if (body.markRead) {
-      const prefsSnap = await db.collection("preferences").doc(auth.uid).get();
-      const allowReadReceipts = prefsSnap.data()?.showReadReceipts !== false;
-
       updates[`unreadCounts.${auth.uid}`] = 0;
       updates[`lastReadAt.${auth.uid}`] = FieldValue.serverTimestamp();
-
-      if (allowReadReceipts) {
-        const unreadMsgs = await db
-          .collection("messages")
-          .where("conversationId", "==", conversationId)
-          .get();
-
-        const unreadDocs = unreadMsgs.docs.filter((doc) => {
-          const readBy = (doc.data()?.readBy || []) as string[];
-          return !readBy.includes(auth.uid);
-        });
-
-        for (let i = 0; i < unreadDocs.length; i += 400) {
-          const batch = db.batch();
-          unreadDocs.slice(i, i + 400).forEach((doc) => {
-            batch.update(doc.ref, {
-              readBy: FieldValue.arrayUnion(auth.uid),
-            });
-          });
-          await batch.commit();
-        }
-      }
+      await markUnreadMessagesInConversation(db, conversationId, auth.uid);
     }
 
     if (Object.keys(updates).length > 0) {

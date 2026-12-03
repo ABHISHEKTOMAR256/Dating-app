@@ -61,6 +61,24 @@ function formatTime(val: unknown): string {
   }
 }
 
+function formatDateBadge(val: unknown): string {
+  if (!val) return "";
+  try {
+    const date =
+      typeof (val as { toDate?: () => Date }).toDate === "function"
+        ? (val as { toDate: () => Date }).toDate()
+        : new Date(String(val));
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleDateString([], {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  } catch {
+    return "";
+  }
+}
+
 function MessagesContent() {
   const searchParams = useSearchParams();
   const initialChat = searchParams.get("chat");
@@ -82,6 +100,7 @@ function MessagesContent() {
 
   const [draftText, setDraftText] = useState("");
   const [sending, setSending] = useState(false);
+  const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<MessageReplyPreview | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [memeOpen, setMemeOpen] = useState(false);
@@ -820,11 +839,16 @@ function MessagesContent() {
                         </span>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <p className="truncate text-xs text-[var(--text-secondary)]">
-                          {conv.lastMessageText || "Start the conversation"}
+                        <p className="flex min-w-0 items-center gap-1 truncate text-xs text-[var(--text-secondary)]">
+                          {conv.lastMessageSenderId === firebaseUser?.uid && (
+                            <CheckCheck className="h-3.5 w-3.5 shrink-0 text-[#53bdeb]" />
+                          )}
+                          <span className="truncate">
+                            {conv.lastMessageText || "Start the conversation"}
+                          </span>
                         </p>
                         {unread > 0 && (
-                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-burgundy)] px-1.5 text-[10px] font-bold text-white">
+                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white">
                             {unread}
                           </span>
                         )}
@@ -873,11 +897,19 @@ function MessagesContent() {
                     <h2 className="text-sm font-semibold">
                       {partnerDisplayName}
                     </h2>
-                    <p className="text-[11px] text-[var(--text-muted)]">
+                    <p
+                      className={`text-[11px] ${
+                        partnerIsTyping || activePartner?.isOnline
+                          ? "font-medium text-emerald-600 dark:text-emerald-400"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
                       {partnerIsTyping
                         ? "typing..."
                         : isGeneralAlias
                         ? "General · Incognito Alias Chat"
+                        : activePartner?.isOnline
+                        ? `Online · ${activePartner.course}`
                         : activePartner
                         ? `${activePartner.course} · ${activePartner.academicYear}`
                         : "Primary Chat"}
@@ -923,144 +955,255 @@ function MessagesContent() {
                 </div>
               </div>
 
-              {/* Message Feed */}
-              <div className="flex-1 space-y-3 overflow-y-auto bg-[var(--bg-canvas)]/45 p-4 sm:p-6">
-                {visibleMessages.map((msg) => {
+              {/* WhatsApp-style Message Feed */}
+              <div
+                onClick={() => setSelectedMsgId(null)}
+                className="flex-1 space-y-1.5 overflow-y-auto bg-[#efeae2] px-3 py-4 dark:bg-[#0b141a] sm:px-5"
+              >
+                {visibleMessages.map((msg, idx) => {
                   const isMine = msg.senderId === firebaseUser?.uid;
-                  const readByPartner = msg.readBy?.includes(activePartnerUid);
+                  const readByPartner = Boolean(
+                    activePartnerUid && msg.readBy?.includes(activePartnerUid)
+                  );
                   const memeObj =
                     msg.type === "meme"
                       ? CURATED_MEMES.find((m) => m.id === msg.memeId)
                       : null;
                   const reactionValues = Object.values(msg.reactions || {});
+                  const dateLabel = formatDateBadge(msg.createdAt);
+                  const prevDateLabel =
+                    idx > 0 ? formatDateBadge(visibleMessages[idx - 1].createdAt) : "";
+                  const showDateDivider = dateLabel && dateLabel !== prevDateLabel;
+                  const isMenuOpen = selectedMsgId === msg.id;
+
+                  const timestampAndTick = (
+                    <span className="inline-flex shrink-0 items-center gap-1 select-none text-[10px] leading-none text-[#667781] dark:text-[#8696a0]">
+                      <span>{formatTime(msg.createdAt)}</span>
+                      {isMine &&
+                        (readByPartner ? (
+                          <CheckCheck
+                            aria-label="Read"
+                            className="h-3.5 w-3.5 text-[#0284c7] dark:text-[#53bdeb]"
+                          />
+                        ) : (
+                          <Check
+                            aria-label="Sent"
+                            className="h-3.5 w-3.5 text-[#667781] dark:text-[#8696a0]"
+                          />
+                        ))}
+                    </span>
+                  );
 
                   return (
-                    <div
-                      key={msg.id}
-                      className={`group flex flex-col ${
-                        isMine ? "items-end" : "items-start"
-                      }`}
-                    >
-                      {msg.replyTo && (
-                        <div className="mb-1 max-w-xs rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--text-muted)]">
-                          Replying to: &ldquo;{msg.replyTo.text}&rdquo;
+                    <div key={msg.id}>
+                      {showDateDivider && (
+                        <div className="my-3 flex justify-center">
+                          <span className="rounded-lg bg-white/90 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs dark:bg-[#182229] dark:text-[#8696a0]">
+                            {dateLabel}
+                          </span>
                         </div>
                       )}
 
-                      <div className="flex items-end gap-1.5">
-                        {msg.deleted ? (
-                          <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] px-3.5 py-2 text-xs italic text-[var(--text-muted)]">
-                            Message deleted
-                          </div>
-                        ) : msg.type === "campus_place" && msg.placePayload ? (
-                          <div className="max-w-xs rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-sm">
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-burgundy)]">
-                              <MapPin className="h-3.5 w-3.5" />
-                              Campus Meetup Spot
+                      <div
+                        className={`group relative flex flex-col ${
+                          isMine ? "items-end" : "items-start"
+                        } ${reactionValues.length > 0 ? "mb-3" : ""}`}
+                      >
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!msg.deleted) {
+                              setSelectedMsgId((prev) =>
+                                prev === msg.id ? null : msg.id
+                              );
+                            }
+                          }}
+                          className={`relative max-w-[85%] cursor-pointer sm:max-w-[72%] ${
+                            msg.deleted
+                              ? "rounded-2xl border border-dashed border-black/15 bg-white/75 px-3.5 py-2 text-xs italic text-[#667781] dark:border-white/15 dark:bg-[#202c33]/75 dark:text-[#8696a0]"
+                              : msg.type === "campus_place" && msg.placePayload
+                              ? `rounded-2xl p-3 shadow-xs ${
+                                  isMine
+                                    ? "rounded-tr-xs bg-[#d9fdd3] text-[#111b21] dark:bg-[#005c4b] dark:text-[#e9edef]"
+                                    : "rounded-tl-xs bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"
+                                }`
+                              : msg.type === "image" && msg.mediaPath
+                              ? `overflow-hidden rounded-2xl p-1.5 shadow-xs ${
+                                  isMine
+                                    ? "rounded-tr-xs bg-[#d9fdd3] dark:bg-[#005c4b]"
+                                    : "rounded-tl-xs bg-white dark:bg-[#202c33]"
+                                }`
+                              : msg.type === "voice" && msg.mediaPath
+                              ? `rounded-2xl px-3 py-2 shadow-xs ${
+                                  isMine
+                                    ? "rounded-tr-xs bg-[#d9fdd3] dark:bg-[#005c4b]"
+                                    : "rounded-tl-xs bg-white dark:bg-[#202c33]"
+                                }`
+                              : msg.type === "meme" && memeObj
+                              ? "overflow-hidden rounded-2xl shadow-xs"
+                              : `rounded-2xl px-3.5 py-2 shadow-xs ${
+                                  isMine
+                                    ? "rounded-tr-xs bg-[#d9fdd3] text-[#111b21] dark:bg-[#005c4b] dark:text-[#e9edef]"
+                                    : "rounded-tl-xs bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]"
+                                }`
+                          }`}
+                        >
+                          {!msg.deleted && msg.replyTo && (
+                            <div className="mb-1.5 rounded-lg border-l-4 border-[#06cf9c] bg-black/5 px-2.5 py-1 text-[11px] text-[#54656f] dark:bg-white/10 dark:text-[#d1d7db]">
+                              <p className="truncate">{msg.replyTo.text}</p>
                             </div>
-                            <p className="mt-1 text-sm font-semibold">
-                              {msg.placePayload.name}
-                            </p>
-                            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                              {msg.placePayload.landmark ||
-                                msg.placePayload.description}
-                            </p>
-                            <Link
-                              href={`/map?place=${encodeURIComponent(
-                                msg.placePayload.placeId
-                              )}`}
-                              className="mt-3 inline-flex items-center gap-1 rounded-xl bg-[var(--accent-burgundy)] px-3 py-1.5 text-[11px] font-semibold text-white"
+                          )}
+
+                          {msg.deleted ? (
+                            <div className="flex items-end gap-2">
+                              <span>Message deleted</span>
+                              {timestampAndTick}
+                            </div>
+                          ) : msg.type === "campus_place" && msg.placePayload ? (
+                            <div className="min-w-[210px]">
+                              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-burgundy)] dark:text-emerald-300">
+                                <MapPin className="h-3.5 w-3.5" />
+                                Campus Meetup Spot
+                              </div>
+                              <p className="mt-1 text-sm font-semibold">
+                                {msg.placePayload.name}
+                              </p>
+                              <p className="mt-0.5 text-xs opacity-80">
+                                {msg.placePayload.landmark ||
+                                  msg.placePayload.description}
+                              </p>
+                              <div className="mt-2.5 flex items-end justify-between gap-2">
+                                <Link
+                                  href={`/map?place=${encodeURIComponent(
+                                    msg.placePayload.placeId
+                                  )}`}
+                                  className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent-burgundy)] px-3 py-1.5 text-[11px] font-semibold text-white"
+                                >
+                                  View on Map
+                                </Link>
+                                {timestampAndTick}
+                              </div>
+                            </div>
+                          ) : msg.type === "image" && msg.mediaPath ? (
+                            <div>
+                              <img
+                                src={photoProxyUrl(msg.mediaPath)}
+                                alt="Shared chat image"
+                                className="max-h-64 rounded-xl object-cover"
+                              />
+                              <div className="mt-1 flex justify-end px-1">
+                                {timestampAndTick}
+                              </div>
+                            </div>
+                          ) : msg.type === "voice" && msg.mediaPath ? (
+                            <div>
+                              <audio
+                                controls
+                                src={photoProxyUrl(msg.mediaPath)}
+                                className="max-w-full"
+                              />
+                              <div className="mt-1 flex justify-end">
+                                {timestampAndTick}
+                              </div>
+                            </div>
+                          ) : msg.type === "meme" && memeObj ? (
+                            <div
+                              className="max-w-xs p-3.5 text-white"
+                              style={{
+                                background: `linear-gradient(135deg, ${memeObj.accentFrom}, ${memeObj.accentTo})`,
+                              }}
                             >
-                              View on Campus Map
-                            </Link>
-                          </div>
-                        ) : msg.type === "image" && msg.mediaPath ? (
-                          <div className="max-w-xs overflow-hidden rounded-3xl border border-[var(--border-subtle)]">
-                            <img
-                              src={photoProxyUrl(msg.mediaPath)}
-                              alt="Shared chat image"
-                              className="max-h-64 object-cover"
-                            />
-                          </div>
-                        ) : msg.type === "voice" && msg.mediaPath ? (
-                          <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
-                            <audio controls src={photoProxyUrl(msg.mediaPath)} />
-                          </div>
-                        ) : msg.type === "meme" && memeObj ? (
-                          <div
-                            className="max-w-xs rounded-3xl p-4 text-white shadow-sm"
-                            style={{
-                              background: `linear-gradient(135deg, ${memeObj.accentFrom}, ${memeObj.accentTo})`,
-                            }}
-                          >
-                            <span className="text-[10px] font-semibold uppercase opacity-80">
-                              {memeObj.category}
+                              <span className="text-[10px] font-semibold uppercase opacity-80">
+                                {memeObj.category}
+                              </span>
+                              <p className="mt-1 text-xs font-bold">
+                                {memeObj.topText}
+                              </p>
+                              <p className="mt-1 text-xs">{memeObj.bottomText}</p>
+                              <div className="mt-1.5 flex justify-end">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-[10px] text-white/95">
+                                  {formatTime(msg.createdAt)}
+                                  {isMine &&
+                                    (readByPartner ? (
+                                      <CheckCheck className="h-3.5 w-3.5 text-[#53bdeb]" />
+                                    ) : (
+                                      <Check className="h-3.5 w-3.5 text-white/90" />
+                                    ))}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-end gap-x-2.5 gap-y-0.5 text-sm leading-relaxed">
+                              <span className="break-words whitespace-pre-wrap">
+                                {msg.text}
+                              </span>
+                              <span className="ml-auto translate-y-0.5">
+                                {timestampAndTick}
+                              </span>
+                            </div>
+                          )}
+
+                          {reactionValues.length > 0 && (
+                            <span
+                              className={`absolute -bottom-2.5 ${
+                                isMine ? "right-2" : "left-2"
+                              } rounded-full border border-[var(--border-subtle)] bg-white px-1.5 py-0.5 text-xs shadow-sm dark:bg-[#202c33]`}
+                            >
+                              {reactionValues.join("")}
                             </span>
-                            <p className="mt-1 text-xs font-bold">
-                              {memeObj.topText}
-                            </p>
-                            <p className="mt-1 text-xs">{memeObj.bottomText}</p>
-                          </div>
-                        ) : (
+                          )}
+                        </div>
+
+                        {/* Tap/Hover Quick Reaction & Reply Pill */}
+                        {!msg.deleted && (
                           <div
-                            className={`max-w-[82%] break-words rounded-3xl px-4 py-2.5 text-sm leading-relaxed sm:max-w-md ${
-                              isMine
-                                ? "romantic-gradient text-white"
-                                : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                            onClick={(e) => e.stopPropagation()}
+                            className={`mt-1 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-xs shadow-md dark:bg-[#202c33] ${
+                              isMenuOpen
+                                ? "flex"
+                                : "hidden sm:group-hover:flex"
                             }`}
                           >
-                            {msg.text}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Message actions & reactions */}
-                      <div className="mt-1 flex items-center gap-2 px-1 text-[10px] text-[var(--text-muted)]">
-                        <span>{formatTime(msg.createdAt)}</span>
-                        {isMine &&
-                          (readByPartner ? (
-                            <CheckCheck className="h-3.5 w-3.5 text-[var(--accent-burgundy)]" />
-                          ) : (
-                            <Check className="h-3.5 w-3.5" />
-                          ))}
-                        {reactionValues.length > 0 && (
-                          <span className="rounded-full bg-[var(--bg-surface)] px-1.5 py-0.5 text-xs shadow-sm">
-                            {reactionValues.join(" ")}
-                          </span>
-                        )}
-                        {!msg.deleted && (
-                          <div className="flex items-center gap-1 opacity-75 sm:opacity-0 sm:group-hover:opacity-100">
                             {["❤️", "😂", "💀", "🔥"].map((em) => (
                               <button
                                 key={em}
                                 type="button"
-                                onClick={() => handleMessageReaction(msg.id, em)}
-                                className="hover:scale-125"
+                                onClick={() => {
+                                  setSelectedMsgId(null);
+                                  void handleMessageReaction(msg.id, em);
+                                }}
+                                className="transition hover:scale-125"
                               >
                                 {em}
                               </button>
                             ))}
+                            <span className="mx-0.5 h-3 w-px bg-[var(--border-subtle)]" />
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                setSelectedMsgId(null);
                                 setReplyTo({
                                   messageId: msg.id,
                                   senderId: msg.senderId,
                                   text: msg.text,
-                                })
-                              }
+                                });
+                              }}
                               title="Reply"
+                              className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                             >
-                              <Reply className="h-3 w-3" />
+                              <Reply className="h-3.5 w-3.5" />
                             </button>
                             {isMine && (
                               <button
                                 type="button"
-                                onClick={() => handleDeleteMessage(msg.id)}
+                                onClick={() => {
+                                  setSelectedMsgId(null);
+                                  void handleDeleteMessage(msg.id);
+                                }}
                                 title="Delete message"
-                                className="hover:text-red-500"
+                                className="text-[var(--text-secondary)] hover:text-red-500"
                               >
-                                <Trash2 className="h-3 w-3" />
+                                <Trash2 className="h-3.5 w-3.5" />
                               </button>
                             )}
                           </div>
