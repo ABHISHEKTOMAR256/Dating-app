@@ -5,10 +5,12 @@ import { motion } from "framer-motion";
 import {
   ArrowRight,
   BadgeCheck,
+  Flame,
   Heart,
   Lock,
   MapPin,
   MessageCircleHeart,
+  ShoppingBag,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -33,6 +35,10 @@ export default function LandingPage() {
       ? "/onboarding"
       : "/verify-email"
     : "/register";
+  const streakCtaHref =
+    firebaseUser && session?.onboardingComplete ? "/streaks" : primaryCtaHref;
+  const giftCtaHref =
+    firebaseUser && session?.onboardingComplete ? "/gifts" : primaryCtaHref;
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -92,21 +98,21 @@ export default function LandingPage() {
           >
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-4 py-1.5 text-xs font-semibold text-[var(--accent-burgundy)] shadow-sm">
               <BadgeCheck className="h-4 w-4" />
-              Verified 18+ University Students Only · {campus.name}
+              Verified 18+ campus dating · {campus.name}
             </div>
 
             <h1 className="font-display mt-6 text-5xl font-semibold leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl">
-              Meaningful campus connections, designed with{" "}
+              Meet someone who makes campus feel like a love story.{" "}
               <span className="italic text-[var(--accent-burgundy)]">
-                warmth &amp; trust.
+                Soft hearts welcome.
               </span>
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
-              A private, inclusive space exclusively for verified students at{" "}
-              {campus.shortName}. Discover people through thoughtful prompts,
-              celebrate mutual matches, and meet safely at curated public campus
-              spots.
+              From the first butterflies to that “see you after class?” text, find
+              your kind of connection with verified students at {campus.shortName}.
+              Keep a little message streak, plan a campus date, and send a sweet
+              gift idea when the moment feels right.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -114,14 +120,14 @@ export default function LandingPage() {
                 href={primaryCtaHref}
                 className="romantic-gradient inline-flex items-center gap-2 rounded-2xl px-7 py-4 text-sm font-semibold text-white shadow-lg transition hover:opacity-95"
               >
-                {firebaseUser ? "Continue to VelvetCampus" : "Get Started"}
+                {firebaseUser ? "Back to your campus" : "Find your campus person"}
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/login"
+                href={firebaseUser ? "/map" : "/login"}
                 className="inline-flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-4 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-lavender)]/35"
               >
-                Sign In
+                {firebaseUser ? <><MapPin className="h-4 w-4 text-[var(--accent-burgundy)]" /> Plan a campus date</> : "Sign In"}
               </Link>
             </div>
 
@@ -150,10 +156,10 @@ export default function LandingPage() {
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-widest text-[var(--accent-burgundy)]">
-                  Prompt-First Discovery
+                  Made for the soft launch
                 </span>
                 <h2 className="font-display mt-1 text-3xl font-semibold">
-                  Real profiles, zero noise
+                  Little moments, big butterflies
                 </h2>
               </div>
               <div className="rounded-2xl bg-[var(--bg-soft-pink)] p-3 text-[var(--accent-burgundy)]">
@@ -234,6 +240,32 @@ export default function LandingPage() {
               unlocks only when both students mutually match.
             </p>
           </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 pb-16">
+        <div className="grid gap-5 lg:grid-cols-2">
+          <article className="relative overflow-hidden rounded-[2rem] bg-[#401a31] p-7 text-white shadow-[0_24px_55px_-28px_rgba(75,20,48,0.62)] sm:p-9">
+            <div className="absolute -right-12 -top-16 h-52 w-52 rounded-full bg-[#ef9bb1]/20 blur-2xl" />
+            <div className="relative">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-[#ffb6c7]"><Flame className="h-6 w-6 fill-current" /></div>
+              <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.22em] text-rose-200">A tiny daily ritual</p>
+              <h2 className="font-display mt-2 max-w-md text-3xl font-semibold leading-tight sm:text-4xl">One sweet hello can keep the spark glowing.</h2>
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-white/70">Message each other once a day and watch your shared campus streak grow, one real moment at a time.</p>
+              <Link href={streakCtaHref} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#742444] shadow-sm">See the streaks <ArrowRight className="h-4 w-4" /></Link>
+            </div>
+          </article>
+
+          <article className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#f7e3dd] via-[#f6e7ee] to-[#eae1f0] p-7 text-[#442237] shadow-[0_22px_50px_-30px_rgba(100,31,56,0.42)] dark:from-[#38252f] dark:via-[#342530] dark:to-[#30263a] dark:text-[var(--text-primary)] sm:p-9">
+            <div className="absolute -bottom-16 -right-8 h-48 w-48 rounded-full border border-white/60 bg-white/25" />
+            <div className="relative">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/55 text-[#a34f70] dark:bg-white/10 dark:text-[#f1a5bb]"><ShoppingBag className="h-6 w-6" /></div>
+              <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.22em] text-[#8a4d67] dark:text-[#f2a6ba]">The gift shelf</p>
+              <h2 className="font-display mt-2 max-w-md text-3xl font-semibold leading-tight sm:text-4xl">Flowers, soft teddies, and excuses for one more date.</h2>
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-[#684e60] dark:text-[var(--text-secondary)]">Pick a thoughtful idea, add a tiny note, and send it straight to your match’s chat.</p>
+              <Link href={giftCtaHref} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#7c2948] px-4 py-2.5 text-xs font-bold text-white shadow-sm dark:bg-[#b74d70]">Browse the gift shelf <ArrowRight className="h-4 w-4" /></Link>
+            </div>
+          </article>
         </div>
       </section>
 

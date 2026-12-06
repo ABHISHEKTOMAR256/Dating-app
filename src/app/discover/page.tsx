@@ -1,10 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence } from "framer-motion";
 import {
+  ArrowRight,
+  Heart,
   RefreshCw,
   RotateCcw,
+  MapPin,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -340,6 +344,15 @@ export default function DiscoverPage() {
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-2">
+          <Link href="/vibes" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] shadow-sm hover:bg-[var(--bg-soft-pink)]">
+            <Sparkles className="h-3.5 w-3.5 text-[var(--accent-burgundy)]" /> Explore campus vibes
+          </Link>
+          <Link href="/map" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] shadow-sm hover:bg-[var(--bg-soft-pink)]">
+            <MapPin className="h-3.5 w-3.5 text-[var(--accent-burgundy)]" /> Find a date spot
+          </Link>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -404,34 +417,55 @@ export default function DiscoverPage() {
             />
           </AnimatePresence>
         ) : (
-          <div className="card-surface rounded-[2rem] p-10 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--bg-lavender)] text-[var(--accent-burgundy)]">
-              <Sparkles className="h-6 w-6" />
-            </div>
-            <h2 className="font-display mt-4 text-3xl font-semibold">
-              You&apos;re caught up for now
-            </h2>
-            <p className="mx-auto mt-2 max-w-sm text-sm text-[var(--text-secondary)]">
-              No more verified profiles match your current campus filters. Try
-              widening filters, reacting to memes in Vibes, or reconsidering
-              skipped profiles!
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <button
-                type="button"
-                onClick={openFilterDrawer}
-                className="romantic-gradient rounded-2xl px-5 py-3 text-xs font-semibold text-white shadow-sm"
-              >
-                Adjust Filters
-              </button>
-              <button
-                type="button"
-                onClick={() => loadFeed()}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 text-xs font-semibold text-[var(--text-primary)]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Refresh Feed
-              </button>
+          <div className="relative isolate overflow-hidden rounded-[2rem] bg-[#401a31] px-6 py-7 text-white shadow-[0_26px_60px_-28px_rgba(75,20,48,0.65)] sm:px-8 sm:py-9">
+            <div className="absolute -right-12 -top-16 -z-10 h-60 w-60 rounded-full bg-[#ef9bb1]/20 blur-3xl" />
+            <div className="absolute -bottom-24 left-1/3 -z-10 h-56 w-56 rounded-full bg-[#9d6b9e]/25 blur-3xl" />
+            <div className="grid items-center gap-8 sm:grid-cols-[1fr_auto]">
+              <div>
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-rose-100">
+                  <Sparkles className="h-3.5 w-3.5" /> A little pause in your love story
+                </span>
+                <h2 className="font-display mt-4 max-w-md text-4xl font-semibold leading-tight sm:text-5xl">
+                  You&apos;ve met everyone nearby. For now.
+                </h2>
+                <p className="mt-3 max-w-md text-sm leading-relaxed text-white/75">
+                  {session?.profile?.firstName ? `${session.profile.firstName}, ` : ""}your next campus crush may be one filter tweak away. Widen your search or catch a new vibe while more people join.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={openFilterDrawer}
+                    className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-bold text-[#742444] shadow-sm hover:-translate-y-0.5"
+                  >
+                    <SlidersHorizontal className="h-4 w-4" /> Tune my filters
+                  </button>
+                  <Link
+                    href="/vibes"
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-xs font-bold text-white backdrop-blur-sm hover:bg-white/15"
+                  >
+                    <Heart className="h-4 w-4" /> Explore Vibes <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => loadFeed()}
+                  className="mt-4 inline-flex items-center gap-1.5 px-1 py-1 text-xs font-medium text-white/65 transition hover:text-white disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                  Check again
+                </button>
+              </div>
+              <div className="relative mx-auto flex h-44 w-44 shrink-0 items-center justify-center sm:h-52 sm:w-52">
+                <div className="absolute inset-3 rotate-[-9deg] rounded-[2rem] border border-white/15 bg-white/5" />
+                <div className="absolute inset-6 rotate-[8deg] rounded-[2rem] border border-white/20 bg-white/10" />
+                <div className="relative flex h-28 w-28 items-center justify-center rounded-[2rem] bg-[#f7dce5] text-6xl shadow-xl sm:h-32 sm:w-32">
+                  💌
+                </div>
+                <span className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-lg backdrop-blur">🌸</span>
+                <span className="absolute bottom-1 left-1 flex h-10 w-10 items-center justify-center rounded-full bg-[#e78da8] text-lg shadow-lg">✦</span>
+                <span className="absolute -right-1 bottom-8 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#a84b70] shadow-lg">♥</span>
+              </div>
             </div>
           </div>
         )}

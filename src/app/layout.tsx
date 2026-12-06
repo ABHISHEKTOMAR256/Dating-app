@@ -17,9 +17,9 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: "VelvetCampus — Verified Campus Dating",
+  title: "VelvetCampus | Campus Crushes, Made Meaningful",
   description:
-    "An inclusive, verified-student-only campus dating experience designed for meaningful connections.",
+    "Meet your campus person, keep a little love streak, and send sweet gift ideas in a private student community.",
 };
 
 export const viewport: Viewport = {

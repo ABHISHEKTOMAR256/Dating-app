@@ -8,6 +8,10 @@ import {
   verifyStudentRequest,
 } from "@/lib/server/auth";
 import { isBlockedBetween, toMillis } from "@/lib/server/match-helpers";
+import {
+  getCampusDayKey,
+  updateSharedStreakForMessage,
+} from "@/lib/server/streaks";
 import type { MessageReplyPreview, SharedPlacePayload } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -237,35 +241,65 @@ export async function POST(req: Request) {
         }
       : undefined;
 
-    const batch = db.batch();
-    batch.set(msgRef, {
-      id: msgRef.id,
-      conversationId,
-      participants,
-      senderId: auth.uid,
-      type: msgType,
-      text: previewText,
-      ...(body.mediaPath ? { mediaPath: body.mediaPath } : {}),
-      ...(body.memeId ? { memeId: body.memeId } : {}),
-      ...(msgType === "campus_place" ? { placePayload: body.placePayload } : {}),
-      ...(replyPayload ? { replyTo: replyPayload } : {}),
-      reactions: {},
-      deleted: false,
-      readBy: [auth.uid],
-      createdAt: FieldValue.serverTimestamp(),
-    });
+    const campusDay = getCampusDayKey();
+    await db.runTransaction(async (transaction) => {
+      const latestSnapshot = await transaction.get(convRef);
+      const latestConversation = latestSnapshot.data();
+      const latestParticipants = (latestConversation?.participants || []) as [
+        string,
+        string,
+      ];
+      if (
+        !latestSnapshot.exists ||
+        latestConversation?.active !== true ||
+        !latestParticipants.includes(auth.uid) ||
+        !latestParticipants.includes(recipientUid)
+      ) {
+        throw new ApiAuthError(
+          "Only active conversation participants can send messages.",
+          403,
+          "FORBIDDEN"
+        );
+      }
 
-    batch.update(convRef, {
-      lastMessageText: previewText.slice(0, 120),
-      lastMessageSenderId: auth.uid,
-      lastMessageAt: FieldValue.serverTimestamp(),
-      [`unreadCounts.${recipientUid}`]: FieldValue.increment(1),
-      [`unreadCounts.${auth.uid}`]: 0,
-      [`typing.${auth.uid}`]: false,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+      const sharedStreak =
+        latestConversation.channel === "primary"
+          ? updateSharedStreakForMessage(
+              latestConversation,
+              auth.uid,
+              recipientUid,
+              campusDay
+            )
+          : null;
 
-    await batch.commit();
+      transaction.set(msgRef, {
+        id: msgRef.id,
+        conversationId,
+        participants: latestParticipants,
+        senderId: auth.uid,
+        type: msgType,
+        text: previewText,
+        ...(body.mediaPath ? { mediaPath: body.mediaPath } : {}),
+        ...(body.memeId ? { memeId: body.memeId } : {}),
+        ...(msgType === "campus_place" ? { placePayload: body.placePayload } : {}),
+        ...(replyPayload ? { replyTo: replyPayload } : {}),
+        reactions: {},
+        deleted: false,
+        readBy: [auth.uid],
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      transaction.update(convRef, {
+        lastMessageText: previewText.slice(0, 120),
+        lastMessageSenderId: auth.uid,
+        lastMessageAt: FieldValue.serverTimestamp(),
+        [`unreadCounts.${recipientUid}`]: FieldValue.increment(1),
+        [`unreadCounts.${auth.uid}`]: 0,
+        [`typing.${auth.uid}`]: false,
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(sharedStreak || {}),
+      });
+    });
 
     return NextResponse.json({
       ok: true,

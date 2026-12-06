@@ -4,6 +4,9 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BadgeCheck,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
   Flag,
   Flame,
   GraduationCap,
@@ -66,6 +69,7 @@ export function HingeProfileCard({
   const [comment, setComment] = useState("");
   const [reactionStyle, setReactionStyle] = useState<string>("");
   const [reportOpen, setReportOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // Message Request modal (1 text-only message)
   const [reqOpen, setReqOpen] = useState(false);
@@ -319,6 +323,8 @@ export function HingeProfileCard({
               storagePath={photos[0].storagePath}
               alt={`${profile.firstName}'s primary photo`}
               interactive={interactive}
+              busy={busy}
+              onSkip={() => onSkip?.(profile.uid)}
               onLike={() =>
                 setLikeDraft({
                   targetType: "photo",
@@ -330,6 +336,33 @@ export function HingeProfileCard({
             />
           )}
 
+          <button
+            type="button"
+            aria-expanded={aboutOpen}
+            aria-controls={`profile-details-${profile.uid}`}
+            onClick={() => setAboutOpen((open) => !open)}
+            className="group flex w-full items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 text-left shadow-sm transition hover:border-[var(--accent-rose)] hover:bg-[var(--bg-soft-pink)]/30"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-lavender)] text-[var(--accent-burgundy)]">
+              <BookOpen className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-[var(--text-primary)]">
+                {aboutOpen ? `Hide ${profile.firstName}'s details` : `Read about ${profile.firstName}`}
+              </span>
+              <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">
+                {aboutOpen
+                  ? "Close their story and keep browsing photos"
+                  : "Interests, prompts, personality and date ideas"}
+              </span>
+            </span>
+            {aboutOpen ? (
+              <ChevronUp className="h-5 w-5 shrink-0 text-[var(--accent-burgundy)]" />
+            ) : (
+              <ChevronDown className="h-5 w-5 shrink-0 text-[var(--accent-burgundy)] transition group-hover:translate-y-0.5" />
+            )}
+          </button>
+
           {/* Primary Action Bar directly below profile photo */}
           {actionBarButtons && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3">
@@ -337,6 +370,8 @@ export function HingeProfileCard({
             </div>
           )}
 
+          {aboutOpen && (
+            <div id={`profile-details-${profile.uid}`} className="space-y-5">
           {/* Bio, Personality, Love Languages & Interests */}
           <div className="space-y-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-5">
             <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
@@ -369,41 +404,55 @@ export function HingeProfileCard({
             )}
 
             {profile.interests?.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {profile.interests.map((interest) => {
-                  const isShared =
-                    profile.compatibility?.sharedInterests?.includes(interest);
-                  return (
-                    <span
-                      key={interest}
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        isShared
-                          ? "bg-[var(--accent-burgundy)] text-white"
-                          : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                      }`}
-                    >
-                      {interest}
-                    </span>
-                  );
-                })}
-                {(profile.personalityTraits || []).slice(0, 4).map((trait) => (
-                  <span
-                    key={trait}
-                    className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] text-[var(--text-muted)]"
-                  >
-                    {trait}
-                  </span>
-                ))}
-                {(profile.lifestyleTraits || []).slice(0, 4).map((l) => (
-                  <span
-                    key={l}
-                    className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] text-[var(--text-muted)]"
-                  >
-                    {l}
-                  </span>
-                ))}
+              <div>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Into
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {profile.interests.map((interest) => {
+                    const isShared =
+                      profile.compatibility?.sharedInterests?.includes(interest);
+                    return (
+                      <span
+                        key={interest}
+                        className={`rounded-full px-3 py-1 text-xs font-medium ${
+                          isShared
+                            ? "bg-[var(--accent-burgundy)] text-white"
+                            : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {interest}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
             )}
+
+            <div className="grid gap-3 pt-1 sm:grid-cols-2">
+              {[
+                { label: "Love languages", values: profile.loveLanguages },
+                { label: "Personality", values: profile.personalityTraits },
+                { label: "Lifestyle", values: profile.lifestyleTraits },
+                { label: "Music taste", values: profile.musicPreferences },
+                { label: "Movie nights", values: profile.movieGenres },
+                { label: "Campus clubs", values: profile.clubsAndSocieties },
+              ]
+                .filter((section) => section.values && section.values.length > 0)
+                .map((section) => (
+                  <div
+                    key={section.label}
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      {section.label}
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {section.values?.join(" · ")}
+                    </p>
+                  </div>
+                ))}
+            </div>
           </div>
 
           {prompts[0] && (
@@ -580,6 +629,8 @@ export function HingeProfileCard({
               }
             />
           ))}
+            </div>
+          )}
         </div>
 
         {/* Bottom Action Bar: Skip, Super Like, Crush, Like */}
@@ -759,11 +810,15 @@ function PhotoBlock({
   storagePath,
   alt,
   interactive,
+  busy = false,
+  onSkip,
   onLike,
 }: {
   storagePath: string;
   alt: string;
   interactive: boolean;
+  busy?: boolean;
+  onSkip?: () => void;
   onLike: () => void;
 }) {
   return (
@@ -774,14 +829,30 @@ function PhotoBlock({
         className="aspect-[4/5] w-full object-cover transition duration-500 group-hover:scale-[1.015]"
       />
       {interactive && (
-        <button
-          type="button"
-          onClick={onLike}
-          aria-label="Like this photo"
-          className="absolute bottom-4 right-4 flex h-11 w-11 items-center justify-center rounded-full border border-white/50 bg-[var(--bg-surface)]/90 text-[var(--accent-burgundy)] shadow-lg backdrop-blur-md transition hover:scale-110"
-        >
-          <Heart className="h-5 w-5" />
-        </button>
+        <div className="absolute bottom-4 right-4 flex items-center gap-2">
+          {onSkip && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onSkip}
+              aria-label="Pass on this profile"
+              title="Pass on this profile"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-white/70 bg-white/95 text-[#70445a] shadow-lg backdrop-blur-md transition hover:scale-110 hover:bg-white disabled:opacity-50"
+            >
+              <X className="h-6 w-6" />
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onLike}
+            aria-label="Like this photo"
+            title="Like this photo"
+            className="romantic-gradient flex h-12 w-12 items-center justify-center rounded-full border border-white/50 text-white shadow-lg backdrop-blur-md transition hover:scale-110 disabled:opacity-50"
+          >
+            <Heart className="h-5 w-5 fill-current" />
+          </button>
+        </div>
       )}
     </div>
   );

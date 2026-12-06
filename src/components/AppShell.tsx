@@ -12,6 +12,7 @@ import {
   LogOut,
   MapPin,
   MessageCircleHeart,
+  ShoppingBag,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -25,9 +26,15 @@ const NAV_ITEMS = [
   { href: "/vibes", label: "Vibes", icon: Flame },
   { href: "/matches", label: "Matches", icon: Sparkles },
   { href: "/messages", label: "Messages", icon: MessageCircleHeart },
+  { href: "/streaks", label: "Streaks", icon: Flame },
+  { href: "/gifts", label: "Gift shop", icon: ShoppingBag },
   { href: "/map", label: "Campus Map", icon: MapPin },
   { href: "/profile", label: "Profile", icon: User },
 ] as const;
+
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) =>
+  ["/discover", "/matches", "/messages", "/streaks", "/gifts", "/profile"].includes(item.href)
+);
 
 export function AppShell({
   children,
@@ -113,7 +120,7 @@ export function AppShell({
           </p>
         </div>
 
-        <nav className="mt-6 flex flex-1 flex-col gap-1.5" aria-label="Primary">
+        <nav className="mt-6 flex flex-1 flex-col gap-1.5 overflow-y-auto" aria-label="Primary">
           {NAV_ITEMS.map((item) => {
             const active =
               pathname === item.href ||
@@ -240,10 +247,10 @@ export function AppShell({
       {/* Mobile Bottom Navigation (6 Sections) */}
       <nav
         aria-label="Mobile Navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-1.5 py-1.5 backdrop-blur-lg lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-1.5 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur-lg lg:hidden"
       >
         <div className="mx-auto grid max-w-lg grid-cols-6 gap-0.5">
-          {NAV_ITEMS.map((item) => {
+          {MOBILE_NAV_ITEMS.map((item) => {
             const active =
               pathname === item.href ||
               pathname.startsWith(`${item.href}/`) ||
