@@ -1,14 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
-  GoogleAuthProvider,
   sendEmailVerification,
-  signInWithPopup,
   signOut,
+  type User,
 } from "firebase/auth";
 import { ArrowLeft, Calendar, Heart, Mail } from "lucide-react";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -20,6 +19,11 @@ import {
   isAnyEmailAllowed,
   isApprovedUniversityEmail,
 } from "@/lib/campus-config";
+import {
+  consumePendingGoogleRedirect,
+  formatFirebaseAuthError,
+  startGoogleSignIn,
+} from "@/lib/client/google-auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 
 export default function RegisterPage() {
@@ -53,6 +57,75 @@ export default function RegisterPage() {
     return null;
   };
 
+  const completeGoogleRegister = useCallback(
+    async (user: User, activeDob: string) => {
+      const auth = getFirebaseAuth();
+      const userEmail = (user.email || "").toLowerCase();
+
+      if (!isApprovedUniversityEmail(userEmail)) {
+        await signOut(auth);
+        setError(
+          `Only approved university Google accounts (${domains
+            .map((d) => `@${d}`)
+            .join(", ")}) are permitted.`
+        );
+        return;
+      }
+
+      const sess = await syncSession(activeDob);
+      if (sess?.onboardingComplete) {
+        router.replace("/discover");
+      } else if (sess?.emailVerified || user.emailVerified) {
+        router.replace("/onboarding");
+      } else {
+        router.replace("/verify-email");
+      }
+    },
+    [domains, router, syncSession]
+  );
+
+  useEffect(() => {
+    if (!configured) return;
+    let cancelled = false;
+    const auth = getFirebaseAuth();
+    consumePendingGoogleRedirect(auth)
+      .then(async (outcome) => {
+        if (cancelled || !outcome) return;
+        const activeDob = outcome.dob || "";
+        if (!activeDob || !isAdult18Plus(activeDob)) {
+          await signOut(auth).catch(() => {});
+          if (!cancelled) {
+            setError(
+              "Please enter your date of birth confirming you are 18+ first."
+            );
+          }
+          return;
+        }
+        setDob(activeDob);
+        setAgreedLegal(true);
+        setLoading(true);
+        setError(null);
+        try {
+          await completeGoogleRegister(outcome.credential.user, activeDob);
+        } catch (err) {
+          if (!cancelled) {
+            setError(formatFirebaseAuthError(err, "Google Sign-In failed."));
+          }
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(formatFirebaseAuthError(err, "Google Sign-In failed."));
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, completeGoogleRegister]);
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!configured) {
@@ -81,7 +154,7 @@ export default function RegisterPage() {
       router.replace("/verify-email");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not complete registration."
+        formatFirebaseAuthError(err, "Could not complete registration.")
       );
     } finally {
       setLoading(false);
@@ -106,36 +179,20 @@ export default function RegisterPage() {
     setLoading(true);
     setError(null);
     const auth = getFirebaseAuth();
+    let redirected = false;
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      const cred = await signInWithPopup(auth, provider);
-      const userEmail = (cred.user.email || "").toLowerCase();
-
-      if (!isApprovedUniversityEmail(userEmail)) {
-        await signOut(auth);
-        setError(
-          `Only approved university Google accounts (${domains
-            .map((d) => `@${d}`)
-            .join(", ")}) are permitted.`
-        );
+      const cred = await startGoogleSignIn(auth, { origin: "register", dob });
+      if (!cred) {
+        redirected = true;
         return;
       }
-
-      const sess = await syncSession(dob);
-      if (sess?.onboardingComplete) {
-        router.replace("/discover");
-      } else if (sess?.emailVerified || cred.user.emailVerified) {
-        router.replace("/onboarding");
-      } else {
-        router.replace("/verify-email");
-      }
+      await completeGoogleRegister(cred.user, dob);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Google Sign-In failed."
-      );
+      setError(formatFirebaseAuthError(err, "Google Sign-In failed."));
     } finally {
-      setLoading(false);
+      if (!redirected) {
+        setLoading(false);
+      }
     }
   };
 
