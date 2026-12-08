@@ -5,10 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   EmailAuthProvider,
-  GoogleAuthProvider,
   reauthenticateWithCredential,
-  reauthenticateWithPopup,
 } from "firebase/auth";
+import {
+  consumePendingDeleteReauth,
+  formatFirebaseAuthError,
+  reauthenticateGoogleUser,
+} from "@/lib/client/google-auth";
+import { getFirebaseAuth } from "@/lib/firebase/client";
 import {
   Ban,
   Bell,
@@ -108,6 +112,23 @@ function SettingsContent({ session }: { session: SessionState }) {
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    consumePendingDeleteReauth(getFirebaseAuth())
+      .then((refreshed) => {
+        if (!cancelled && refreshed) {
+          setDeleteModalOpen(true);
+          setNotice(
+            "Google re-authentication completed. Confirm permanent deletion below to finish."
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!session.onboardingComplete) return;
@@ -297,6 +318,7 @@ function SettingsContent({ session }: { session: SessionState }) {
     if (!firebaseUser || !deleteFinalConfirm) return;
     setDeleting(true);
     setError(null);
+    let redirected = false;
     try {
       const usesPassword = firebaseUser.providerData.some(
         (p) => p.providerId === "password"
@@ -313,7 +335,11 @@ function SettingsContent({ session }: { session: SessionState }) {
         );
         await reauthenticateWithCredential(firebaseUser, cred);
       } else {
-        await reauthenticateWithPopup(firebaseUser, new GoogleAuthProvider());
+        const completed = await reauthenticateGoogleUser(firebaseUser);
+        if (!completed) {
+          redirected = true;
+          return;
+        }
       }
 
       const res = await apiFetch("/api/account", { method: "DELETE" });
@@ -325,12 +351,15 @@ function SettingsContent({ session }: { session: SessionState }) {
       router.replace("/");
     } catch (e) {
       setError(
-        e instanceof Error
-          ? e.message
-          : "Re-authentication failed. Please sign in again and retry."
+        formatFirebaseAuthError(
+          e,
+          "Re-authentication failed. Please sign in again and retry."
+        )
       );
     } finally {
-      setDeleting(false);
+      if (!redirected) {
+        setDeleting(false);
+      }
     }
   };
 
